@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.6.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.6.0.apk",
-  "changelog": "Small live Weather pill right beside the clock (free Open-Meteo, 30m cache, custom city, °C/°F) + explicit 12-Hour / 24-Hour clock format chips!"
+  "versionCode": 10,
+  "versionName": "1.7.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.7.0.apk",
+  "changelog": "Tap weather pill to refresh live, time-based smart app suggestions, Rename any app (long-press), optional Quick Controls bar (Wi-Fi/BT/DND/Alarms/Display), and weather unit tests!"
 }

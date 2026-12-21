@@ -211,6 +211,9 @@ fun MainScreen(
   var showHomeHoldMenu by remember { mutableStateOf(false) }
   var settingsSheetTab by remember { mutableStateOf<SettingsTab?>(null) }
   var contextMenuApp by remember { mutableStateOf<AppInfo?>(null) }
+  var renameTargetApp by remember { mutableStateOf<AppInfo?>(null) }
+  var renameDraft by remember { mutableStateOf("") }
+  val uiScope = rememberCoroutineScope()
   var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
   var weather by remember { mutableStateOf<WeatherSnapshot?>(AdiWeatherRepository.loadCached(context)) }
 
@@ -567,6 +570,20 @@ fun MainScreen(
                     )
                     if (cfg.showWeatherWidget && weather != null) {
                       Surface(
+                        onClick = {
+                          triggerHaptic()
+                          uiScope.launch {
+                            val refreshed = AdiWeatherRepository.fetchIfStale(
+                              context = context,
+                              cityQuery = cfg.weatherCity,
+                              forceRefresh = true,
+                            )
+                            weather = refreshed
+                            refreshed?.let {
+                              viewModel.setStatus("${it.city}: ${it.formatCompact(cfg.weatherCelsius)} • ${it.condition}")
+                            }
+                          }
+                        },
                         shape = RoundedCornerShape(12.dp),
                         color = surfaceFill,
                         border = BorderStroke(1.dp, surfaceBorder),
@@ -623,6 +640,31 @@ fun MainScreen(
                         text = if (customLine.isNotEmpty()) customLine else "At a Glance • ${uiState.todayLaunchCount}$limitNote launches today",
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
+                      )
+                    }
+                  }
+                }
+                if (cfg.showQuickControls) {
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(
+                      listOf(
+                        "Wi-Fi" to Settings.ACTION_WIFI_SETTINGS,
+                        "Bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
+                        "DND" to Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
+                        "Alarms" to android.provider.AlarmClock.ACTION_SHOW_ALARMS,
+                        "Display" to Settings.ACTION_DISPLAY_SETTINGS,
+                      ),
+                    ) { (label, action) ->
+                      GlassChip(
+                        label = label,
+                        fill = surfaceFill,
+                        border = surfaceBorder,
+                        onClick = {
+                          triggerHaptic()
+                          runCatching {
+                            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                          }
+                        },
                       )
                     }
                   }
@@ -892,6 +934,32 @@ fun MainScreen(
                 }
               }
 
+              if (cfg.showHabitSuggestions && uiState.prompt.isBlank() && uiState.visibleApps.isNotEmpty()) {
+                val habitCategories = when (now.hour) {
+                  in 5..11 -> setOf(AppCategory.PRODUCTIVITY, AppCategory.SOCIAL, AppCategory.TOOLS)
+                  in 12..17 -> setOf(AppCategory.PRODUCTIVITY, AppCategory.SOCIAL, AppCategory.FINANCE)
+                  else -> setOf(AppCategory.MEDIA, AppCategory.GAMES, AppCategory.SOCIAL)
+                }
+                val habitApps = remember(uiState.visibleApps, habitCategories) {
+                  uiState.visibleApps.filter { it.category in habitCategories }.take(4)
+                }
+                if (habitApps.isNotEmpty()) {
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(habitApps, key = { "habit_${it.packageName}_${it.activityName.orEmpty()}" }) { app ->
+                      GlassChip(
+                        label = app.label,
+                        fill = surfaceFill,
+                        border = themePrimary.copy(alpha = 0.35f),
+                        onClick = {
+                          triggerHaptic()
+                          viewModel.launchApp(app)
+                        },
+                      )
+                    }
+                  }
+                }
+              }
+
               OrchestratorStatusBanner(
                 orchestratorState = uiState.orchestratorState,
                 fallbackStatus = uiState.statusMessage,
@@ -1157,6 +1225,15 @@ fun MainScreen(
               }
               TextButton(
                 onClick = {
+                  renameTargetApp = targetApp
+                  renameDraft = targetApp.label
+                  contextMenuApp = null
+                },
+              ) {
+                Text("Rename App")
+              }
+              TextButton(
+                onClick = {
                   viewModel.openAppInfo(targetApp.packageName)
                   contextMenuApp = null
                 },
@@ -1185,6 +1262,33 @@ fun MainScreen(
             TextButton(onClick = { contextMenuApp = null }) {
               Text("Close")
             }
+          },
+        )
+      }
+
+      renameTargetApp?.let { target ->
+        AlertDialog(
+          onDismissRequest = { renameTargetApp = null },
+          title = { Text("Rename App") },
+          text = {
+            OutlinedTextField(
+              value = renameDraft,
+              onValueChange = { renameDraft = it.take(30) },
+              label = { Text("Custom name (blank to reset)") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          },
+          confirmButton = {
+            Button(
+              onClick = {
+                viewModel.renameApp(target, renameDraft)
+                renameTargetApp = null
+              },
+            ) { Text("Save") }
+          },
+          dismissButton = {
+            TextButton(onClick = { renameTargetApp = null }) { Text("Cancel") }
           },
         )
       }

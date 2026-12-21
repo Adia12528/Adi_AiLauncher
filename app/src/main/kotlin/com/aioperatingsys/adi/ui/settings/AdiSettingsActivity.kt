@@ -725,6 +725,18 @@ private fun AdiSettingsAppScreen(
                 onCheckedChange = { v -> updateCfg { it.copy(showNotificationsWidget = v) } },
               )
               SettingsToggle(
+                title = "Quick Controls Bar on Home",
+                subtitle = "1-tap Wi-Fi, Bluetooth, DND, Alarms & Display pills",
+                checked = cfg.showQuickControls,
+                onCheckedChange = { v -> updateCfg { it.copy(showQuickControls = v) } },
+              )
+              SettingsToggle(
+                title = "Time-Based App Suggestions",
+                subtitle = "Suggests Work/Social/Media apps based on time of day",
+                checked = cfg.showHabitSuggestions,
+                onCheckedChange = { v -> updateCfg { it.copy(showHabitSuggestions = v) } },
+              )
+              SettingsToggle(
                 title = "Quick Suggestion Chips",
                 subtitle = "Keep or hide suggestion chips below command bar",
                 checked = cfg.showQuickSuggestionsWidget,

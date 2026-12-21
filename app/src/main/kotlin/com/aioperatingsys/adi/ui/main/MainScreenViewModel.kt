@@ -114,6 +114,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   private val _hiddenPackages = MutableStateFlow(
     prefs.getStringSet(KEY_HIDDEN_PACKAGES, emptySet()).orEmpty().toSet(),
   )
+  private val _appAliases = MutableStateFlow(loadAppAliases())
   private val _statusMessage = MutableStateFlow<String?>(null)
   private val _permissionsState = MutableStateFlow(readPermissionsState())
   private val _geminiKeyDraft = MutableStateFlow(secureKeyStore.loadApiKey())
@@ -131,8 +132,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     Triple(draft, detected, token)
   }
 
-  private val extrasFlow = combine(_quickNotes, _todayLaunchCount) { notes, launches ->
-    notes to launches
+  private val extrasFlow = combine(_quickNotes, _todayLaunchCount, _appAliases) { notes, launches, aliases ->
+    Triple(notes, launches, aliases)
   }
 
   private val baseFlows = combine(
@@ -185,18 +186,23 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     @Suppress("UNCHECKED_CAST")
     val contacts = values[7] as List<ContactInfo>
     @Suppress("UNCHECKED_CAST")
-    val hiddenAndExtras = values[8] as Pair<Set<String>, Pair<List<String>, Int>>
+    val hiddenAndExtras = values[8] as Pair<Set<String>, Triple<List<String>, Int, Map<String, String>>>
     val hidden = hiddenAndExtras.first
     val quickNotes = hiddenAndExtras.second.first
     val todayLaunches = hiddenAndExtras.second.second
+    val aliases = hiddenAndExtras.second.third
 
-    val visible = base.apps.filterNot { it.packageName in hidden }
+    val aliasedApps = base.apps.map { app ->
+      val alias = aliases[app.packageName]
+      if (!alias.isNullOrBlank()) app.copy(label = alias) else app
+    }
+    val visible = aliasedApps.filterNot { it.packageName in hidden }
     val calcPreview = localRouter.evaluateQuickMath(base.prompt)
 
     LauncherUiState(
       prompt = base.prompt,
       drawerQuery = base.drawerQuery,
-      installedApps = base.apps,
+      installedApps = aliasedApps,
       pinnedPackages = base.pinned,
       hiddenPackages = hidden,
       localMatches = localRouter.matchSuggestions(base.prompt, visible, limit = 5),
@@ -629,6 +635,44 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     orchestrator.resetToIdle()
   }
 
+  fun setStatus(message: String) {
+    _statusMessage.value = message
+  }
+
+  fun renameApp(app: AppInfo, newLabel: String) {
+    val cleaned = newLabel.trim()
+    val updated = _appAliases.value.toMutableMap()
+    if (cleaned.isEmpty()) {
+      updated.remove(app.packageName)
+    } else {
+      updated[app.packageName] = cleaned.take(30)
+    }
+    _appAliases.value = updated
+    saveAppAliases(updated)
+    _statusMessage.value = if (cleaned.isEmpty()) "Reset app name" else "Renamed to $cleaned"
+  }
+
+  private fun loadAppAliases(): Map<String, String> {
+    val raw = prefs.getString(KEY_APP_ALIASES, null) ?: return emptyMap()
+    return runCatching {
+      val obj = org.json.JSONObject(raw)
+      buildMap {
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+          val k = keys.next()
+          val v = obj.optString(k, "").trim()
+          if (v.isNotEmpty()) put(k, v)
+        }
+      }
+    }.getOrDefault(emptyMap())
+  }
+
+  private fun saveAppAliases(map: Map<String, String>) {
+    val obj = org.json.JSONObject()
+    map.forEach { (k, v) -> obj.put(k, v) }
+    prefs.edit().putString(KEY_APP_ALIASES, obj.toString()).apply()
+  }
+
   private fun hasVoicePermission(): Boolean {
     return ContextCompat.checkSelfPermission(
       getApplication(),
@@ -734,6 +778,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     private const val KEY_HIDDEN_PACKAGES = "hidden_packages"
     private const val KEY_RECENT_PROMPTS = "recent_prompts"
     private const val KEY_QUICK_NOTES = "quick_notes"
+    private const val KEY_APP_ALIASES = "app_aliases_json"
     private const val KEY_LAUNCH_COUNT_PREFIX = "daily_launch_count"
     const val GEMINI_API_KEY_URL = "https://aistudio.google.com/apikey"
     private val GEMINI_KEY_REGEX = Regex("""\bAIza[0-9A-Za-z\-_]{30,}\b""")

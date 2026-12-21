@@ -8,9 +8,9 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Gemini](https://img.shields.io/badge/AI-Gemini%203.5%20Flash%20Lite%20%2F%20Flash-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev)
-[![Version](https://img.shields.io/badge/Release-v1.6.0%20(2.81%20MB)-5EEAD4?style=flat-square)](version.json)
+[![Version](https://img.shields.io/badge/Release-v1.7.0%20(2.82%20MB)-5EEAD4?style=flat-square)](version.json)
 
-[Download Signed Release APK (2.81 MB)](releases/Adi-v1.6.0.apk) • [Architecture](#architecture) • [Features](#features) • [Setup & Gestures](#setup--gestures) • [Build from Source](#build-from-source)
+[Download Signed Release APK (2.82 MB)](releases/Adi-v1.7.0.apk) • [Architecture](#architecture) • [Features](#features) • [Setup & Gestures](#setup--gestures) • [Build from Source](#build-from-source)
 
 </div>
 
@@ -143,4 +143,4 @@ version.json                                       # Live release manifest for A
 ./gradlew assembleRelease
 ```
 
-Or sideload the signed production APK directly from [releases/Adi-v1.6.0.apk](releases/Adi-v1.6.0.apk) (**2.81 MB**).
+Or sideload the signed production APK directly from [releases/Adi-v1.7.0.apk](releases/Adi-v1.7.0.apk) (**2.82 MB**).
