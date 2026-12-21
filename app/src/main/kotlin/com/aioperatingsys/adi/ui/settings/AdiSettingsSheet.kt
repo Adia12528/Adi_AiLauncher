@@ -467,6 +467,12 @@ private fun WidgetsSection(
     color = MaterialTheme.colorScheme.primary,
   )
   ToggleRow(
+    title = "Smart Voice Wake-Up (\"Adi\")",
+    subtitle = "Say \"Adi\" on Home to wake up with a glow effect (pauses in Eco Mode & background)",
+    checked = cfg.voiceWakeEnabled,
+    onCheckedChange = { v -> onUpdate { it.copy(voiceWakeEnabled = v) } },
+  )
+  ToggleRow(
     title = "Double-Tap to Lock Screen",
     subtitle = "Double-tap empty home space to lock (requires Accessibility)",
     checked = cfg.doubleTapToLock,

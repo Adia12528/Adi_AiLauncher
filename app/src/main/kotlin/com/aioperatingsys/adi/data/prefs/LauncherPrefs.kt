@@ -64,6 +64,7 @@ data class LauncherCustomization(
   val batterySaverThreshold: Int = 25,
   // Unique Features
   val focusModeEnabled: Boolean = false,
+  val voiceWakeEnabled: Boolean = false,
   // Tutorial & Onboarding
   val welcomeSeen: Boolean = false,
   val tutorialCompleted: Boolean = false,
@@ -118,6 +119,7 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       autoBatterySaver = prefs.getBoolean(KEY_AUTO_BATTERY_SAVER, true),
       batterySaverThreshold = prefs.getInt(KEY_BATTERY_SAVER_THRESHOLD, 25).coerceIn(10, 50),
       focusModeEnabled = prefs.getBoolean(KEY_FOCUS_MODE, false),
+      voiceWakeEnabled = prefs.getBoolean(KEY_VOICE_WAKE, false),
       welcomeSeen = prefs.getBoolean(KEY_WELCOME_SEEN, false),
       tutorialCompleted = prefs.getBoolean(KEY_TUTORIAL_DONE, false),
     )
@@ -150,6 +152,7 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       .putBoolean(KEY_AUTO_BATTERY_SAVER, config.autoBatterySaver)
       .putInt(KEY_BATTERY_SAVER_THRESHOLD, config.batterySaverThreshold.coerceIn(10, 50))
       .putBoolean(KEY_FOCUS_MODE, config.focusModeEnabled)
+      .putBoolean(KEY_VOICE_WAKE, config.voiceWakeEnabled)
       .putBoolean(KEY_WELCOME_SEEN, config.welcomeSeen)
       .putBoolean(KEY_TUTORIAL_DONE, config.tutorialCompleted)
       .apply()
@@ -181,6 +184,7 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     private const val KEY_AUTO_BATTERY_SAVER = "auto_battery_saver"
     private const val KEY_BATTERY_SAVER_THRESHOLD = "battery_saver_threshold"
     private const val KEY_FOCUS_MODE = "focus_mode"
+    private const val KEY_VOICE_WAKE = "voice_wake_enabled"
     private const val KEY_WELCOME_SEEN = "welcome_seen"
     private const val KEY_TUTORIAL_DONE = "tutorial_completed"
   }

@@ -12,8 +12,13 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -131,6 +136,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import com.aioperatingsys.adi.agent.notifications.NotificationPeek
 import com.aioperatingsys.adi.agent.orchestrator.OrchestratorState
+import com.aioperatingsys.adi.ai.voice.AdiVoiceWakeManager
+import com.aioperatingsys.adi.ai.voice.WakeState
 import com.aioperatingsys.adi.data.apps.AppCategory
 import com.aioperatingsys.adi.data.apps.AppInfo
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
@@ -191,6 +198,54 @@ fun MainScreen(
   var showHomeHoldMenu by remember { mutableStateOf(false) }
   var settingsSheetTab by remember { mutableStateOf<SettingsTab?>(null) }
   var contextMenuApp by remember { mutableStateOf<AppInfo?>(null) }
+
+  val voiceWakeManager = remember(context) {
+    AdiVoiceWakeManager(
+      context = context.applicationContext,
+      onWakeTriggered = {
+        if (cfg.hapticFeedback) {
+          haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+      },
+      onCommandCaptured = { spoken ->
+        viewModel.onPromptChange(spoken)
+        viewModel.submitPrompt(spoken)
+      },
+    )
+  }
+  val wakeState by voiceWakeManager.state.collectAsStateWithLifecycle()
+  val wakeTranscript by voiceWakeManager.transcript.collectAsStateWithLifecycle()
+  val wakeRms by voiceWakeManager.rmsLevel.collectAsStateWithLifecycle()
+
+  val shouldListenForWake = cfg.welcomeSeen &&
+    cfg.voiceWakeEnabled &&
+    uiState.isVoiceGranted &&
+    !uiState.isLowPowerActive &&
+    !showDrawer &&
+    settingsSheetTab == null
+
+  DisposableEffect(lifecycleOwner, shouldListenForWake) {
+    val obs = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> if (shouldListenForWake) voiceWakeManager.start()
+        Lifecycle.Event.ON_PAUSE -> voiceWakeManager.stop()
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(obs)
+    if (shouldListenForWake && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+      voiceWakeManager.start()
+    } else if (!shouldListenForWake && wakeState != WakeState.AWAKE_LISTENING_COMMAND) {
+      voiceWakeManager.stop()
+    }
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(obs)
+    }
+  }
+
+  DisposableEffect(voiceWakeManager) {
+    onDispose { voiceWakeManager.destroy() }
+  }
 
   fun triggerHaptic() {
     if (cfg.hapticFeedback) {
@@ -501,8 +556,9 @@ fun MainScreen(
               verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
               AdiHeaderBadge(
-                isAgentActive = isAgentActive,
+                isAgentActive = isAgentActive || wakeState == WakeState.AWAKE_LISTENING_COMMAND,
                 isReady = uiState.isAccessibilityEnabled && uiState.isAiReady,
+                isVoiceWakeActive = wakeState == WakeState.LISTENING_FOR_WAKE,
               )
 
               GlowingCommandBar(
@@ -517,15 +573,19 @@ fun MainScreen(
                 },
                 onVoiceClick = {
                   triggerHaptic()
-                  val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(
-                      RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                      RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                    )
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Tell Adi what to do")
+                  if (uiState.isVoiceGranted) {
+                    voiceWakeManager.triggerManualWake()
+                  } else {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                      putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                      )
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                      putExtra(RecognizerIntent.EXTRA_PROMPT, "Tell Adi what to do")
+                    }
+                    runCatching { voiceLauncher.launch(intent) }
                   }
-                  runCatching { voiceLauncher.launch(intent) }
                 },
               )
 
@@ -937,6 +997,24 @@ fun MainScreen(
           onDismiss = { settingsSheetTab = null },
         )
       }
+
+      AnimatedVisibility(
+        visible = wakeState == WakeState.AWAKE_LISTENING_COMMAND,
+        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f, animationSpec = tween(260)),
+        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180)),
+      ) {
+        AdiWakeEffectOverlay(
+          transcript = wakeTranscript,
+          rmsLevel = wakeRms,
+          reduceMotion = effectiveReduceMotion,
+          onSuggestionClick = { suggestion ->
+            triggerHaptic()
+            voiceWakeManager.dismissWake()
+            viewModel.submitPrompt(suggestion)
+          },
+          onCancel = { voiceWakeManager.dismissWake() },
+        )
+      }
     }
   }
 }
@@ -1082,10 +1160,12 @@ private fun AdiAmbientBackground(
 private fun AdiHeaderBadge(
   isAgentActive: Boolean,
   isReady: Boolean,
+  isVoiceWakeActive: Boolean = false,
 ) {
   val dotColor by animateColorAsState(
     targetValue = when {
       isAgentActive -> AccentCyan
+      isVoiceWakeActive -> AccentViolet
       isReady -> Color(0xFF4ADE80)
       else -> AccentBlue
     },
@@ -1103,7 +1183,11 @@ private fun AdiHeaderBadge(
         .background(dotColor),
     )
     Text(
-      text = if (isAgentActive) "Adi • Working" else "Adi",
+      text = when {
+        isAgentActive -> "Adi • Working"
+        isVoiceWakeActive -> "Adi • Say \"Adi\""
+        else -> "Adi"
+      },
       style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
       color = Color.White,
     )
@@ -1948,6 +2032,137 @@ private fun HomeLongPressMenuSheet(
       }
       HomeMenuActionRow("Change Wallpaper", "Pick system home wallpaper") {
         onOpenWallpaperPicker()
+      }
+    }
+  }
+}
+
+@Composable
+private fun AdiWakeEffectOverlay(
+  transcript: String,
+  rmsLevel: Float,
+  reduceMotion: Boolean,
+  onSuggestionClick: (String) -> Unit,
+  onCancel: () -> Unit,
+) {
+  val pulse: Float = if (reduceMotion) {
+    1f
+  } else {
+    val infinite = rememberInfiniteTransition(label = "adi_wake_ring")
+    val anim by infinite.animateFloat(
+      initialValue = 0.90f,
+      targetValue = 1.20f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 1_100, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse,
+      ),
+      label = "wake_pulse",
+    )
+    anim
+  }
+
+  val energy = (pulse + rmsLevel * 0.45f).coerceIn(0.85f, 1.55f)
+  val suggestions = remember {
+    listOf("Open YouTube", "Set 7 AM alarm", "Focus mode", "Open Wi-Fi")
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        Brush.verticalGradient(
+          colors = listOf(
+            Color(0xC8050812),
+            Color(0xE00A1226),
+            Color(0xF0071A2E),
+          ),
+        ),
+      )
+      .pointerInput(Unit) {
+        detectTapGestures(onTap = { onCancel() })
+      },
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 24.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+      Box(
+        modifier = Modifier.size(220.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val center = Offset(size.width / 2f, size.height / 2f)
+          val baseRadius = size.minDimension * 0.28f
+
+          // Outer radiant aura
+          drawCircle(
+            brush = Brush.radialGradient(
+              colors = listOf(
+                AccentCyan.copy(alpha = 0.34f),
+                AccentViolet.copy(alpha = 0.18f),
+                Color.Transparent,
+              ),
+              center = center,
+              radius = baseRadius * 2.15f * energy,
+            ),
+            radius = baseRadius * 2.15f * energy,
+            center = center,
+          )
+          // Mid glowing ring
+          drawCircle(
+            color = AccentBlue.copy(alpha = 0.32f),
+            radius = baseRadius * 1.38f * energy,
+            center = center,
+          )
+          // Inner vibrant core ring
+          drawCircle(
+            brush = Brush.linearGradient(listOf(AccentCyan, AccentViolet)),
+            radius = baseRadius * 0.92f * (0.95f + rmsLevel * 0.20f),
+            center = center,
+          )
+        }
+        Icon(
+          imageVector = Icons.Default.Mic,
+          contentDescription = "Listening",
+          tint = Color(0xFF04101C),
+          modifier = Modifier.size(44.dp),
+        )
+      }
+
+      Text(
+        text = "I'm listening…",
+        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = Color.White,
+      )
+      Text(
+        text = transcript.ifBlank { "Say \"Adi\" or tell me what workflow to run" },
+        style = MaterialTheme.typography.bodyLarge,
+        color = if (transcript.isBlank()) SubtleText else AccentCyan,
+        textAlign = TextAlign.Center,
+      )
+
+      if (transcript.isBlank()) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          items(suggestions) { prompt ->
+            GlassChip(
+              label = prompt,
+              fill = GlassFill,
+              border = AccentCyan.copy(alpha = 0.45f),
+              onClick = { onSuggestionClick(prompt) },
+            )
+          }
+        }
+      }
+
+      OutlinedButton(
+        onClick = onCancel,
+        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.65f)),
+      ) {
+        Text("Cancel", color = Color.White)
       }
     }
   }

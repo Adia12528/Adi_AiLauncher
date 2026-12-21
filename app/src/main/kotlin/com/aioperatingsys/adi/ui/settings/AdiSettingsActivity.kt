@@ -242,7 +242,20 @@ private fun AdiSettingsAppScreen(
         shape = RoundedCornerShape(16.dp),
       )
 
-      Spacer(modifier = Modifier.height(12.dp))
+      Spacer(modifier = Modifier.height(8.dp))
+
+      val quickFilters = listOf("All" to "", "AI" to "ai", "Battery" to "battery", "Voice" to "voice", "Widgets" to "widget", "Permissions" to "permission")
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(quickFilters) { (label, queryVal) ->
+          FilterChip(
+            selected = searchQuery.equals(queryVal, ignoreCase = true),
+            onClick = { searchQuery = queryVal },
+            label = { Text(label) },
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
 
       LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -425,9 +438,20 @@ private fun AdiSettingsAppScreen(
         }
 
         // 3. Unique Features & Digital Wellbeing
-        if (matches("focus", "wellbeing", "notes", "stats", "math", "unique", "launches")) {
+        if (matches("focus", "wellbeing", "notes", "stats", "math", "unique", "launches", "voice", "wake", "adi")) {
           item {
-            SettingsCard("Focus Mode & Unique Features") {
+            SettingsCard("Focus Mode, Voice Wake & Unique Features") {
+              SettingsToggle(
+                title = "Smart Voice Wake-Up (\"Adi\")",
+                subtitle = "Say \"Adi\" on Home to wake up with a glow effect (auto-pauses in Eco Mode & background)",
+                checked = cfg.voiceWakeEnabled,
+                onCheckedChange = { enabled ->
+                  if (enabled && !isVoice) {
+                    voiceLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                  }
+                  updateCfg { it.copy(voiceWakeEnabled = enabled) }
+                },
+              )
               SettingsToggle(
                 title = "Focus Mode",
                 subtitle = "Silence notification peeks & dim distraction apps",
