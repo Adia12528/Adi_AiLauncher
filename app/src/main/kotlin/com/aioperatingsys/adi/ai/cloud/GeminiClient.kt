@@ -167,6 +167,93 @@ class GeminiClient {
     }
   }
 
+  /**
+   * Managed Backend Proxy (Zero-Key Experience).
+   * Posts a structured request to a configured backend proxy endpoint that holds
+   * the Gemini API key server-side. Supports either a direct `{thought, steps}`
+   * JSON response or a standard Gemini `candidates[0].content.parts[0].text` envelope.
+   */
+  suspend fun planCommandViaProxy(
+    proxyUrl: String,
+    userPrompt: String,
+    installedApps: List<AppInfo>,
+    currentScreenUiTree: String? = null,
+    screenshotBitmap: Bitmap? = null,
+    modelId: String = "gemini-2.5-flash",
+    proxyAuthToken: String = "",
+  ): Result<AgentPlan> = withContext(Dispatchers.IO) {
+    runCatching {
+      val trimmedUrl = proxyUrl.trim()
+      require(trimmedUrl.startsWith("https://") || trimmedUrl.startsWith("http://")) {
+        "Invalid Managed Proxy URL. Set an https:// endpoint in Adi Settings."
+      }
+
+      val appsArray = JSONArray().apply {
+        installedApps.take(80).forEach { app ->
+          put(JSONObject().put("label", app.label).put("packageName", app.packageName))
+        }
+      }
+
+      val body = JSONObject().apply {
+        put("prompt", userPrompt)
+        put("model", modelId)
+        put("clientTime", ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+        put("installedApps", appsArray)
+        if (!currentScreenUiTree.isNullOrBlank()) {
+          put("uiTree", currentScreenUiTree)
+        }
+        if (screenshotBitmap != null) {
+          put("screenshotBase64", encodeBitmapAsBase64Jpeg(screenshotBitmap))
+          put("screenWidth", screenshotBitmap.width)
+          put("screenHeight", screenshotBitmap.height)
+        }
+      }
+
+      val conn = (URL(trimmedUrl).openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 15_000
+        readTimeout = 35_000
+        doOutput = true
+        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+        if (proxyAuthToken.isNotBlank()) {
+          setRequestProperty("Authorization", "Bearer ${proxyAuthToken.trim()}")
+        }
+      }
+
+      OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+        writer.write(body.toString())
+      }
+
+      val code = conn.responseCode
+      val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+      val rawResponse = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+      conn.disconnect()
+
+      if (code !in 200..299) {
+        error("Managed Proxy error ($code): $rawResponse")
+      }
+
+      val trimmed = rawResponse.trim()
+      val root = JSONObject(trimmed)
+      val planJson = if (root.has("steps")) {
+        trimmed
+      } else {
+        root.getJSONArray("candidates")
+          .getJSONObject(0)
+          .getJSONObject("content")
+          .getJSONArray("parts")
+          .getJSONObject(0)
+          .getString("text")
+          .trim()
+          .removePrefix("```json")
+          .removePrefix("```")
+          .removeSuffix("```")
+          .trim()
+      }
+      parsePlan(planJson)
+    }
+  }
+
   private fun encodeBitmapAsBase64Jpeg(bitmap: Bitmap): String {
     val maxWidth = 1080
     val scaled = if (bitmap.width > maxWidth) {

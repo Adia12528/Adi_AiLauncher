@@ -6,6 +6,7 @@ import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.ConcurrentHashMap
 
 data class NotificationPeek(
   val key: String,
@@ -36,10 +37,13 @@ class AdiNotificationListenerService : NotificationListenerService() {
   }
 
   override fun onNotificationPosted(sbn: StatusBarNotification?) {
+    if (sbn == null || sbn.packageName == packageName || sbn.isOngoing) return
+    if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
     refreshActive()
   }
 
   override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+    if (sbn == null || sbn.packageName == packageName) return
     refreshActive()
   }
 
@@ -59,10 +63,12 @@ class AdiNotificationListenerService : NotificationListenerService() {
         val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         if (title.isEmpty() && text.isEmpty()) return@mapNotNull null
-        val appLabel = runCatching {
-          val info = pm.getApplicationInfo(sbn.packageName, 0)
-          pm.getApplicationLabel(info).toString()
-        }.getOrDefault(sbn.packageName.substringAfterLast('.'))
+        val appLabel = appLabelCache.getOrPut(sbn.packageName) {
+          runCatching {
+            val info = pm.getApplicationInfo(sbn.packageName, 0)
+            pm.getApplicationLabel(info).toString()
+          }.getOrDefault(sbn.packageName.substringAfterLast('.'))
+        }
         NotificationPeek(
           key = sbn.key,
           packageName = sbn.packageName,
@@ -81,6 +87,8 @@ class AdiNotificationListenerService : NotificationListenerService() {
     @Volatile
     var instance: AdiNotificationListenerService? = null
       private set
+
+    private val appLabelCache = ConcurrentHashMap<String, String>()
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()

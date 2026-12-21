@@ -2,7 +2,10 @@ package com.aioperatingsys.adi.ui.main
 
 import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -98,6 +101,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -131,6 +135,7 @@ import com.aioperatingsys.adi.data.apps.AppCategory
 import com.aioperatingsys.adi.data.apps.AppInfo
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
+import com.aioperatingsys.adi.ui.settings.AdiSettingsActivity
 import com.aioperatingsys.adi.ui.settings.AdiSettingsSheet
 import com.aioperatingsys.adi.ui.settings.SettingsTab
 import kotlinx.coroutines.delay
@@ -168,11 +173,19 @@ fun MainScreen(
   viewModel: MainScreenViewModel = viewModel(),
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val openSettingsEvent by viewModel.openSettingsEvent.collectAsStateWithLifecycle()
   val cfg = uiState.customization
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val haptics = LocalHapticFeedback.current
   val baseDensity = LocalDensity.current
+
+  LaunchedEffect(openSettingsEvent) {
+    if (openSettingsEvent) {
+      viewModel.consumeOpenSettingsEvent()
+      context.startActivity(Intent(context, AdiSettingsActivity::class.java))
+    }
+  }
 
   var showDrawer by remember { mutableStateOf(false) }
   var showHomeHoldMenu by remember { mutableStateOf(false) }
@@ -227,22 +240,46 @@ fun MainScreen(
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
+        viewModel.reloadFromPrefs()
         viewModel.refreshPermissions()
         viewModel.refreshApps()
         viewModel.refreshBattery()
+        viewModel.checkClipboardForGeminiKey()
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
+  // Battery-optimal event-driven clock tick (updates once/minute instead of polling every 15s)
   var now by remember { mutableStateOf(LocalDateTime.now()) }
-  LaunchedEffect(Unit) {
-    while (true) {
-      now = LocalDateTime.now()
-      delay(15_000L)
+  DisposableEffect(context, lifecycleOwner) {
+    val tickReceiver = object : BroadcastReceiver() {
+      override fun onReceive(ctx: Context?, intent: Intent?) {
+        now = LocalDateTime.now()
+      }
+    }
+    val filter = IntentFilter(Intent.ACTION_TIME_TICK)
+    val obs = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> {
+          now = LocalDateTime.now()
+          runCatching { context.registerReceiver(tickReceiver, filter) }
+        }
+        Lifecycle.Event.ON_PAUSE -> {
+          runCatching { context.unregisterReceiver(tickReceiver) }
+        }
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(obs)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(obs)
+      runCatching { context.unregisterReceiver(tickReceiver) }
     }
   }
+
+  val effectiveReduceMotion = cfg.reduceMotion || uiState.isLowPowerActive
 
   val isAgentActive = uiState.orchestratorState is OrchestratorState.Planning ||
     uiState.orchestratorState is OrchestratorState.Running
@@ -279,7 +316,7 @@ fun MainScreen(
       if (!cfg.welcomeSeen) {
         AdiWelcomeScreen(
           uiState = uiState,
-          reduceMotion = cfg.reduceMotion,
+          reduceMotion = effectiveReduceMotion,
           onRequestRuntimePermissions = {
             runtimePermissionsLauncher.launch(
               arrayOf(
@@ -357,8 +394,9 @@ fun MainScreen(
         ) {
           AdiAmbientBackground(
             isAgentActive = isAgentActive,
-            reduceMotion = cfg.reduceMotion,
+            reduceMotion = effectiveReduceMotion,
             highContrast = cfg.highContrastMode,
+            ultraLowPower = uiState.isLowPowerActive,
           )
 
           BoxWithConstraints(
@@ -406,10 +444,12 @@ fun MainScreen(
                     ) {
                       val chargeLabel = if (uiState.isCharging) " • Charging" else ""
                       val agentLabel = if (uiState.isAccessibilityEnabled) "Agent On" else "Agent Off"
+                      val focusLabel = if (cfg.focusModeEnabled) " • Focus" else ""
+                      val ecoLabel = if (uiState.isLowPowerActive) " • Eco" else ""
                       Text(
-                        text = "${uiState.batteryPercent}%$chargeLabel • $agentLabel",
+                        text = "${uiState.batteryPercent}%$chargeLabel • $agentLabel$focusLabel$ecoLabel",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (uiState.isAccessibilityEnabled) AccentCyan else SubtleText,
+                        color = if (uiState.isLowPowerActive || cfg.focusModeEnabled || uiState.isAccessibilityEnabled) AccentCyan else SubtleText,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                       )
                     }
@@ -417,8 +457,8 @@ fun MainScreen(
                 }
               }
 
-            // Calm upper area: Inline Notification Peek cards (Niagara-style + AI Reply)
-            if (cfg.showNotificationsWidget && uiState.notifications.isNotEmpty()) {
+            // Calm upper area: Inline Notification Peek cards (hidden in Focus Mode)
+            if (cfg.showNotificationsWidget && !cfg.focusModeEnabled && uiState.notifications.isNotEmpty()) {
               Column(
                 modifier = Modifier
                   .widthIn(max = 560.dp)
@@ -462,7 +502,7 @@ fun MainScreen(
             ) {
               AdiHeaderBadge(
                 isAgentActive = isAgentActive,
-                isReady = uiState.isAccessibilityEnabled && uiState.hasGeminiKey,
+                isReady = uiState.isAccessibilityEnabled && uiState.isAiReady,
               )
 
               GlowingCommandBar(
@@ -492,6 +532,19 @@ fun MainScreen(
               if (uiState.prompt.isNotBlank()) {
                 val queryText = uiState.prompt.trim()
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  uiState.quickCalcPreview?.let { calcAnswer ->
+                    item(key = "quick_calc") {
+                      GlassChip(
+                        label = "= $calcAnswer",
+                        fill = Color(0x401D2B4A),
+                        border = AccentCyan,
+                        onClick = {
+                          triggerHaptic()
+                          viewModel.submitPrompt(queryText)
+                        },
+                      )
+                    }
+                  }
                   items(uiState.localMatches, key = { it.packageName }) { app ->
                     GlassChip(
                       label = app.label,
@@ -550,6 +603,63 @@ fun MainScreen(
                       onClick = {
                         triggerHaptic()
                         viewModel.submitPrompt(suggestion)
+                      },
+                    )
+                  }
+                }
+              }
+
+              uiState.detectedClipboardKey?.takeIf { !uiState.hasGeminiKey }?.let { detected ->
+                Card(
+                  modifier = Modifier.fillMaxWidth(),
+                  shape = RoundedCornerShape(16.dp),
+                  colors = CardDefaults.cardColors(containerColor = Color(0x401D2B4A)),
+                  border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.65f)),
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                  ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                      Text(
+                        text = "Gemini key detected",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = AccentCyan,
+                      )
+                      Text(
+                        text = "${detected.take(8)}... ready to save securely",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
+                      )
+                    }
+                    TextButton(onClick = viewModel::applyDetectedClipboardKey) {
+                      Text("Use", color = AccentCyan)
+                    }
+                    IconButton(onClick = viewModel::dismissDetectedClipboardKey) {
+                      Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss detected key",
+                        tint = SubtleText,
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
+                  }
+                }
+              }
+
+              if (uiState.quickNotes.isNotEmpty() && uiState.prompt.isBlank()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  items(uiState.quickNotes, key = { "note_$it" }) { note ->
+                    GlassChip(
+                      label = "Note: $note ×",
+                      fill = surfaceFill,
+                      border = AccentCyan.copy(alpha = 0.4f),
+                      onClick = {
+                        triggerHaptic()
+                        viewModel.deleteQuickNote(note)
                       },
                     )
                   }
@@ -657,6 +767,10 @@ fun MainScreen(
             showHomeHoldMenu = false
             viewModel.openWallpaperPicker()
           },
+          onOpenFullSettings = {
+            showHomeHoldMenu = false
+            context.startActivity(Intent(context, AdiSettingsActivity::class.java))
+          },
           onDismiss = { showHomeHoldMenu = false },
         )
       }
@@ -707,6 +821,7 @@ fun MainScreen(
           AppDrawerSheet(
             apps = uiState.visibleApps,
             pinnedPackages = uiState.pinnedPackages,
+            focusMode = cfg.focusModeEnabled,
             iconSize = if (cfg.largeTouchTargets) 56.dp else 48.dp,
             iconShape = appIconShape,
             query = uiState.drawerQuery,
@@ -780,6 +895,21 @@ fun MainScreen(
           onUpdateCustomization = viewModel::updateCustomization,
           onKeyDraftChange = viewModel::onGeminiKeyDraftChange,
           onSaveKey = viewModel::saveGeminiKey,
+          onOpenAiStudio = {
+            val intent = Intent(
+              Intent.ACTION_VIEW,
+              Uri.parse(MainScreenViewModel.GEMINI_API_KEY_URL),
+            )
+            runCatching { context.startActivity(intent) }
+          },
+          onApplyDetectedKey = viewModel::applyDetectedClipboardKey,
+          onDismissDetectedKey = viewModel::dismissDetectedClipboardKey,
+          onProxyTokenDraftChange = viewModel::onProxyTokenDraftChange,
+          onSaveProxyToken = viewModel::saveProxyToken,
+          onOpenFullSettings = {
+            settingsSheetTab = null
+            context.startActivity(Intent(context, AdiSettingsActivity::class.java))
+          },
           onOpenAccessibility = {
             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
           },
@@ -816,11 +946,13 @@ private fun AdiAmbientBackground(
   isAgentActive: Boolean,
   reduceMotion: Boolean,
   highContrast: Boolean,
+  ultraLowPower: Boolean = false,
 ) {
+  val staticMode = reduceMotion || ultraLowPower
   val phase: Float
   val pulse: Float
 
-  if (reduceMotion) {
+  if (staticMode) {
     phase = 0f
     pulse = 1f
   } else {
@@ -848,10 +980,10 @@ private fun AdiAmbientBackground(
   }
 
   val activeBoost = if (isAgentActive) 1.35f else 1f
-  val bgBrush = if (highContrast) {
-    Brush.verticalGradient(listOf(Color(0xFF04060B), Color(0xFF070A12)))
-  } else {
-    Brush.verticalGradient(listOf(DeepBgTop, DeepBgBottom))
+  val bgBrush = when {
+    ultraLowPower -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
+    highContrast -> Brush.verticalGradient(listOf(Color(0xFF04060B), Color(0xFF070A12)))
+    else -> Brush.verticalGradient(listOf(DeepBgTop, DeepBgBottom))
   }
 
   Box(
@@ -880,13 +1012,13 @@ private fun AdiAmbientBackground(
           }
         }
         onDrawBehind {
-          if (!highContrast) {
+          if (!highContrast && !ultraLowPower) {
             drawPath(dotPath, color = Color.White.copy(alpha = 0.035f))
           }
         }
       },
   ) {
-    if (!highContrast) {
+    if (!highContrast && !ultraLowPower) {
       Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -1263,6 +1395,7 @@ private fun StatusCard(
 private fun AppDrawerSheet(
   apps: List<AppInfo>,
   pinnedPackages: Set<String>,
+  focusMode: Boolean = false,
   iconSize: Dp,
   iconShape: Shape,
   query: String,
@@ -1329,6 +1462,7 @@ private fun AppDrawerSheet(
         modifier = Modifier.fillMaxSize(),
       ) {
         items(filtered, key = { it.packageName }) { app ->
+          val isDistraction = focusMode && (app.category == AppCategory.SOCIAL || app.category == AppCategory.MEDIA)
           AppGridItem(
             app = app,
             iconSize = iconSize,
@@ -1337,6 +1471,7 @@ private fun AppDrawerSheet(
             isPinned = app.packageName in pinnedPackages,
             onClick = { onAppClick(app) },
             onLongClick = { onAppLongClick(app) },
+            modifier = if (isDistraction) Modifier.alpha(0.42f) else Modifier,
           )
         }
       }
@@ -1750,6 +1885,7 @@ private fun HomeLongPressMenuSheet(
   onUpdateCustomization: ((LauncherCustomization) -> LauncherCustomization) -> Unit,
   onOpenTab: (SettingsTab) -> Unit,
   onOpenWallpaperPicker: () -> Unit,
+  onOpenFullSettings: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1792,6 +1928,9 @@ private fun HomeLongPressMenuSheet(
         }
       }
 
+      HomeMenuActionRow("Open Full Adi Settings App", "Search all AI, battery, focus & system settings") {
+        onOpenFullSettings()
+      }
       HomeMenuActionRow("Add / Manage Widgets", "Clock, battery, notifications, dock") {
         onOpenTab(SettingsTab.WIDGETS)
       }

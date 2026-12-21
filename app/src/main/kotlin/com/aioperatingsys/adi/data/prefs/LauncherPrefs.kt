@@ -21,6 +21,11 @@ enum class AdiGeminiModel(val label: String, val modelId: String) {
   PRO("Gemini 2.5 Pro (Smart)", "gemini-2.5-pro"),
 }
 
+enum class AdiAiMode(val label: String, val subtitle: String) {
+  MANAGED_PROXY("Managed AI", "Zero-Key Backend Proxy"),
+  BYOK("Manual Key", "Bring Your Own Gemini API Key"),
+}
+
 enum class AdiIconShape(val label: String) {
   CIRCLE("Circle"),
   ROUNDED("Rounded"),
@@ -51,10 +56,33 @@ data class LauncherCustomization(
   val doubleTapToLock: Boolean = true,
   val swipeDownNotifications: Boolean = true,
   val geminiModel: AdiGeminiModel = AdiGeminiModel.FLASH,
+  val aiMode: AdiAiMode = AdiAiMode.MANAGED_PROXY,
+  val managedProxyUrl: String = "",
+  // Battery & Ultra-Low Power
+  val ultraLowPowerMode: Boolean = false,
+  val autoBatterySaver: Boolean = true,
+  val batterySaverThreshold: Int = 25,
+  // Unique Features
+  val focusModeEnabled: Boolean = false,
   // Tutorial & Onboarding
   val welcomeSeen: Boolean = false,
   val tutorialCompleted: Boolean = false,
-)
+) {
+  val effectiveProxyUrl: String
+    get() = managedProxyUrl.trim().ifEmpty { DEFAULT_MANAGED_PROXY_URL }
+
+  val isProxyConfigured: Boolean
+    get() = effectiveProxyUrl.startsWith("https://") || effectiveProxyUrl.startsWith("http://")
+
+  companion object {
+    /**
+     * Pre-configured Managed Backend Proxy URL (Zero-Key Experience).
+     * After deploying proxy/worker.js to Cloudflare Workers, paste your
+     * https://adi-ai-proxy.<name>.workers.dev URL here.
+     */
+    const val DEFAULT_MANAGED_PROXY_URL = "https://adi-ai-proxy.adia12528.workers.dev"
+  }
+}
 
 class LauncherPrefsStore(private val prefs: SharedPreferences) {
 
@@ -62,6 +90,7 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     val fontName = prefs.getString(KEY_FONT_STYLE, AdiFontStyle.SANS.name)
     val scaleName = prefs.getString(KEY_TEXT_SCALE, AdiTextScale.DEFAULT.name)
     val modelName = prefs.getString(KEY_GEMINI_MODEL, AdiGeminiModel.FLASH.name)
+    val aiModeName = prefs.getString(KEY_AI_MODE, AdiAiMode.BYOK.name)
     val shapeName = prefs.getString(KEY_ICON_SHAPE, AdiIconShape.CIRCLE.name)
     return LauncherCustomization(
       showClockWidget = prefs.getBoolean(KEY_WIDGET_CLOCK, true),
@@ -83,6 +112,12 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       doubleTapToLock = prefs.getBoolean(KEY_GESTURE_DOUBLE_TAP_LOCK, true),
       swipeDownNotifications = prefs.getBoolean(KEY_GESTURE_SWIPE_DOWN_NOTIF, true),
       geminiModel = AdiGeminiModel.entries.firstOrNull { it.name == modelName } ?: AdiGeminiModel.FLASH,
+      aiMode = AdiAiMode.entries.firstOrNull { it.name == aiModeName } ?: AdiAiMode.MANAGED_PROXY,
+      managedProxyUrl = prefs.getString(KEY_MANAGED_PROXY_URL, "").orEmpty(),
+      ultraLowPowerMode = prefs.getBoolean(KEY_ULTRA_LOW_POWER, false),
+      autoBatterySaver = prefs.getBoolean(KEY_AUTO_BATTERY_SAVER, true),
+      batterySaverThreshold = prefs.getInt(KEY_BATTERY_SAVER_THRESHOLD, 25).coerceIn(10, 50),
+      focusModeEnabled = prefs.getBoolean(KEY_FOCUS_MODE, false),
       welcomeSeen = prefs.getBoolean(KEY_WELCOME_SEEN, false),
       tutorialCompleted = prefs.getBoolean(KEY_TUTORIAL_DONE, false),
     )
@@ -109,6 +144,12 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       .putBoolean(KEY_GESTURE_DOUBLE_TAP_LOCK, config.doubleTapToLock)
       .putBoolean(KEY_GESTURE_SWIPE_DOWN_NOTIF, config.swipeDownNotifications)
       .putString(KEY_GEMINI_MODEL, config.geminiModel.name)
+      .putString(KEY_AI_MODE, config.aiMode.name)
+      .putString(KEY_MANAGED_PROXY_URL, config.managedProxyUrl.trim())
+      .putBoolean(KEY_ULTRA_LOW_POWER, config.ultraLowPowerMode)
+      .putBoolean(KEY_AUTO_BATTERY_SAVER, config.autoBatterySaver)
+      .putInt(KEY_BATTERY_SAVER_THRESHOLD, config.batterySaverThreshold.coerceIn(10, 50))
+      .putBoolean(KEY_FOCUS_MODE, config.focusModeEnabled)
       .putBoolean(KEY_WELCOME_SEEN, config.welcomeSeen)
       .putBoolean(KEY_TUTORIAL_DONE, config.tutorialCompleted)
       .apply()
@@ -134,6 +175,12 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     private const val KEY_GESTURE_DOUBLE_TAP_LOCK = "gesture_double_tap_lock"
     private const val KEY_GESTURE_SWIPE_DOWN_NOTIF = "gesture_swipe_down_notif"
     private const val KEY_GEMINI_MODEL = "gemini_model"
+    private const val KEY_AI_MODE = "ai_mode"
+    private const val KEY_MANAGED_PROXY_URL = "managed_proxy_url"
+    private const val KEY_ULTRA_LOW_POWER = "ultra_low_power"
+    private const val KEY_AUTO_BATTERY_SAVER = "auto_battery_saver"
+    private const val KEY_BATTERY_SAVER_THRESHOLD = "battery_saver_threshold"
+    private const val KEY_FOCUS_MODE = "focus_mode"
     private const val KEY_WELCOME_SEEN = "welcome_seen"
     private const val KEY_TUTORIAL_DONE = "tutorial_completed"
   }

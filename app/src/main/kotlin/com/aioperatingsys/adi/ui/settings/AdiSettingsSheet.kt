@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aioperatingsys.adi.data.prefs.AdiAiMode
 import com.aioperatingsys.adi.data.prefs.AdiFontStyle
 import com.aioperatingsys.adi.data.prefs.AdiGeminiModel
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
@@ -68,6 +69,12 @@ fun AdiSettingsSheet(
   onUpdateCustomization: ((LauncherCustomization) -> LauncherCustomization) -> Unit,
   onKeyDraftChange: (String) -> Unit,
   onSaveKey: () -> Unit,
+  onOpenAiStudio: () -> Unit,
+  onApplyDetectedKey: () -> Unit,
+  onDismissDetectedKey: () -> Unit,
+  onProxyTokenDraftChange: (String) -> Unit,
+  onSaveProxyToken: () -> Unit,
+  onOpenFullSettings: () -> Unit,
   onOpenAccessibility: () -> Unit,
   onOpenOverlay: () -> Unit,
   onOpenDefaultLauncher: () -> Unit,
@@ -103,8 +110,13 @@ fun AdiSettingsSheet(
           text = "Adi Control Center",
           style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
         )
-        TextButton(onClick = onDismiss) {
-          Text("Done")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          TextButton(onClick = onOpenFullSettings) {
+            Text("Full App")
+          }
+          TextButton(onClick = onDismiss) {
+            Text("Done")
+          }
         }
       }
 
@@ -139,6 +151,11 @@ fun AdiSettingsSheet(
             onUpdate = onUpdateCustomization,
             onKeyDraftChange = onKeyDraftChange,
             onSaveKey = onSaveKey,
+            onOpenAiStudio = onOpenAiStudio,
+            onApplyDetectedKey = onApplyDetectedKey,
+            onDismissDetectedKey = onDismissDetectedKey,
+            onProxyTokenDraftChange = onProxyTokenDraftChange,
+            onSaveProxyToken = onSaveProxyToken,
             onOpenAccessibility = onOpenAccessibility,
             onOpenOverlay = onOpenOverlay,
             onOpenDefaultLauncher = onOpenDefaultLauncher,
@@ -184,6 +201,11 @@ private fun SetupSection(
   onUpdate: ((LauncherCustomization) -> LauncherCustomization) -> Unit,
   onKeyDraftChange: (String) -> Unit,
   onSaveKey: () -> Unit,
+  onOpenAiStudio: () -> Unit,
+  onApplyDetectedKey: () -> Unit,
+  onDismissDetectedKey: () -> Unit,
+  onProxyTokenDraftChange: (String) -> Unit,
+  onSaveProxyToken: () -> Unit,
   onOpenAccessibility: () -> Unit,
   onOpenOverlay: () -> Unit,
   onOpenDefaultLauncher: () -> Unit,
@@ -224,10 +246,19 @@ private fun SetupSection(
   HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
   Text(
-    text = "Cloud Reasoning (BYOK)",
+    text = "AI Mode (Zero-Key Proxy or BYOK)",
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.primary,
   )
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    AdiAiMode.entries.forEach { mode ->
+      FilterChip(
+        selected = cfg.aiMode == mode,
+        onClick = { onUpdate { it.copy(aiMode = mode) } },
+        label = { Text(mode.label) },
+      )
+    }
+  }
   LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     items(AdiGeminiModel.entries) { model ->
       FilterChip(
@@ -237,24 +268,121 @@ private fun SetupSection(
       )
     }
   }
-  OutlinedTextField(
-    value = uiState.geminiApiKeyDraft,
-    onValueChange = onKeyDraftChange,
-    label = {
-      Text(
-        if (uiState.hasGeminiKey) "Gemini API Key (Configured)"
-        else "Gemini API Key",
+  if (cfg.aiMode == AdiAiMode.MANAGED_PROXY) {
+    var showCustomProxy by remember { mutableStateOf(false) }
+    Card(
+      modifier = Modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(14.dp),
+      colors = CardDefaults.cardColors(
+        containerColor = if (cfg.isProxyConfigured) Color(0x285EEAD4) else Color(0x287C9EFF),
+      ),
+    ) {
+      Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+          text = if (cfg.isProxyConfigured) "Managed AI Ready — No API key needed" else "Managed AI server not linked yet",
+          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+          color = Color.White,
+        )
+        Text(
+          text = if (cfg.isProxyConfigured) {
+            "Your requests are routed securely through the pre-configured backend."
+          } else {
+            "Deploy proxy/worker.js and add its link, or switch to Manual Key for now."
+          },
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    TextButton(onClick = { showCustomProxy = !showCustomProxy }) {
+      Text(if (showCustomProxy) "Hide Custom Server" else "Advanced: Use Custom Server")
+    }
+    if (showCustomProxy) {
+      OutlinedTextField(
+        value = cfg.managedProxyUrl,
+        onValueChange = { url -> onUpdate { it.copy(managedProxyUrl = url) } },
+        label = { Text("Custom Proxy URL (https://...)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
       )
-    },
-    singleLine = true,
-    visualTransformation = PasswordVisualTransformation(),
-    modifier = Modifier.fillMaxWidth(),
-  )
-  Button(
-    onClick = onSaveKey,
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Text("Save API Key")
+      OutlinedTextField(
+        value = uiState.proxyTokenDraft,
+        onValueChange = onProxyTokenDraftChange,
+        label = { Text(if (uiState.hasProxyToken) "Bearer Token (Saved)" else "Optional Bearer Token") },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        modifier = Modifier.fillMaxWidth(),
+      )
+      Button(
+        onClick = onSaveProxyToken,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text("Save Custom Server")
+      }
+    }
+  } else {
+    Text(
+      text = "Copy your free key from Google AI Studio and return to Adi — we'll offer to save it automatically.",
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedButton(
+      onClick = onOpenAiStudio,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Text("Get Free Gemini API Key (AI Studio)")
+    }
+    uiState.detectedClipboardKey?.let { detected ->
+      Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)),
+      ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "Gemini key detected in clipboard (${detected.take(8)}...)",
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = Color.White,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Button(
+              onClick = onApplyDetectedKey,
+              modifier = Modifier.weight(1f),
+            ) {
+              Text("Use Key")
+            }
+            TextButton(
+              onClick = onDismissDetectedKey,
+              modifier = Modifier.weight(1f),
+            ) {
+              Text("Dismiss")
+            }
+          }
+        }
+      }
+    }
+    OutlinedTextField(
+      value = uiState.geminiApiKeyDraft,
+      onValueChange = onKeyDraftChange,
+      label = {
+        Text(
+          if (uiState.hasGeminiKey) "Gemini API Key (Configured)"
+          else "Gemini API Key",
+        )
+      },
+      singleLine = true,
+      visualTransformation = PasswordVisualTransformation(),
+      modifier = Modifier.fillMaxWidth(),
+    )
+    Button(
+      onClick = onSaveKey,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Text("Save API Key")
+    }
   }
 }
 

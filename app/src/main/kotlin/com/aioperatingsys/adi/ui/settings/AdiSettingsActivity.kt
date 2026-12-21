@@ -1,0 +1,785 @@
+package com.aioperatingsys.adi.ui.settings
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.aioperatingsys.adi.agent.accessibility.AdiAccessibilityService
+import com.aioperatingsys.adi.agent.notifications.AdiNotificationListenerService
+import com.aioperatingsys.adi.data.prefs.AdiAiMode
+import com.aioperatingsys.adi.data.prefs.AdiFontStyle
+import com.aioperatingsys.adi.data.prefs.AdiGeminiModel
+import com.aioperatingsys.adi.data.prefs.AdiIconShape
+import com.aioperatingsys.adi.data.prefs.AdiTextScale
+import com.aioperatingsys.adi.data.prefs.LauncherCustomization
+import com.aioperatingsys.adi.data.prefs.LauncherPrefsStore
+import com.aioperatingsys.adi.data.prefs.SecureKeyStore
+import com.aioperatingsys.adi.ui.main.MainScreenViewModel
+import java.time.LocalDate
+
+/**
+ * Dedicated full-screen Settings app activity for Adi AI Launcher.
+ * Exported as a standalone launcher entry ("Adi Settings") and also
+ * opened directly from Adi's 2-second press-and-hold home menu or "adi settings".
+ */
+class AdiSettingsActivity : ComponentActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge(
+      statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+      navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+    )
+    super.onCreate(savedInstanceState)
+
+    val prefs = getSharedPreferences("adi_secure_prefs", Context.MODE_PRIVATE)
+    val prefsStore = LauncherPrefsStore(prefs)
+    val secureKeyStore = SecureKeyStore(prefs)
+
+    setContent {
+      MaterialTheme(
+        colorScheme = darkColorScheme(
+          primary = Color(0xFF5EEAD4),
+          secondary = Color(0xFF7C9EFF),
+          background = Color(0xFF000000),
+          surface = Color(0xFF0C1220),
+          surfaceVariant = Color(0xFF151E32),
+        ),
+      ) {
+        AdiSettingsAppScreen(
+          prefs = prefs,
+          prefsStore = prefsStore,
+          secureKeyStore = secureKeyStore,
+          onBack = { finish() },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun AdiSettingsAppScreen(
+  prefs: android.content.SharedPreferences,
+  prefsStore: LauncherPrefsStore,
+  secureKeyStore: SecureKeyStore,
+  onBack: () -> Unit,
+) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+
+  var cfg by remember { mutableStateOf(prefsStore.load()) }
+  var searchQuery by remember { mutableStateOf("") }
+  var apiKeyDraft by remember { mutableStateOf(secureKeyStore.loadApiKey()) }
+  var proxyUrlDraft by remember { mutableStateOf(cfg.managedProxyUrl) }
+  var proxyTokenDraft by remember { mutableStateOf(secureKeyStore.loadProxyToken()) }
+  var hiddenCount by remember { mutableStateOf(prefs.getStringSet("hidden_packages", emptySet()).orEmpty().size) }
+  var notesCount by remember {
+    mutableStateOf(
+      prefs.getString("quick_notes", "").orEmpty().split("\n").count { it.isNotBlank() },
+    )
+  }
+  var todayLaunches by remember {
+    mutableStateOf(prefs.getInt("daily_launch_count_${LocalDate.now()}", 0))
+  }
+
+  var batteryPercent by remember { mutableStateOf(readBatteryPercent(context)) }
+  var isDefaultHome by remember { mutableStateOf(checkDefaultHome(context)) }
+  var isOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+  var isContacts by remember {
+    mutableStateOf(
+      ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
+    )
+  }
+  var isVoice by remember {
+    mutableStateOf(
+      ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+    )
+  }
+
+  val contactsLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.RequestPermission(),
+  ) { granted -> isContacts = granted }
+
+  val voiceLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.RequestPermission(),
+  ) { granted -> isVoice = granted }
+
+  fun updateCfg(transform: (LauncherCustomization) -> LauncherCustomization) {
+    val updated = transform(cfg)
+    cfg = updated
+    prefsStore.save(updated)
+  }
+
+  DisposableEffect(lifecycleOwner) {
+    val obs = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        isDefaultHome = checkDefaultHome(context)
+        isOverlay = Settings.canDrawOverlays(context)
+        isContacts = ContextCompat.checkSelfPermission(
+          context,
+          Manifest.permission.READ_CONTACTS,
+        ) == PackageManager.PERMISSION_GRANTED
+        isVoice = ContextCompat.checkSelfPermission(
+          context,
+          Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        batteryPercent = readBatteryPercent(context)
+        hiddenCount = prefs.getStringSet("hidden_packages", emptySet()).orEmpty().size
+        notesCount = prefs.getString("quick_notes", "").orEmpty().split("\n").count { it.isNotBlank() }
+        todayLaunches = prefs.getInt("daily_launch_count_${LocalDate.now()}", 0)
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(obs)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+  }
+
+  val q = searchQuery.trim().lowercase()
+  fun matches(vararg keywords: String): Boolean =
+    q.isEmpty() || keywords.any { it.lowercase().contains(q) }
+
+  Surface(
+    modifier = Modifier.fillMaxSize(),
+    color = if (cfg.ultraLowPowerMode) Color.Black else Color(0xFF070A12),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .safeDrawingPadding()
+        .padding(horizontal = 16.dp),
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        IconButton(onClick = onBack) {
+          Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Adi Settings",
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+          )
+          Text(
+            text = "Battery: $batteryPercent% • Launches today: $todayLaunches",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFB7C4E0),
+          )
+        }
+      }
+
+      OutlinedTextField(
+        value = searchQuery,
+        onValueChange = { searchQuery = it },
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text("Search Adi settings...") },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+      )
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        // 1. AI & Backend Proxy (Zero-Key + Manual BYOK)
+        if (matches("ai", "gemini", "proxy", "zero-key", "managed", "api", "key", "byok", "model")) {
+          item {
+            SettingsCard("AI Engine & Backend Mode") {
+              Text(
+                text = "Choose Zero-Key Managed Proxy or your own Gemini API key.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB7C4E0),
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AdiAiMode.entries.forEach { mode ->
+                  FilterChip(
+                    selected = cfg.aiMode == mode,
+                    onClick = { updateCfg { it.copy(aiMode = mode) } },
+                    label = { Text(mode.label) },
+                  )
+                }
+              }
+
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiGeminiModel.entries) { model ->
+                  FilterChip(
+                    selected = cfg.geminiModel == model,
+                    onClick = { updateCfg { it.copy(geminiModel = model) } },
+                    label = { Text(model.label) },
+                  )
+                }
+              }
+
+              if (cfg.aiMode == AdiAiMode.MANAGED_PROXY) {
+                var showCustomProxy by remember { mutableStateOf(false) }
+                Surface(
+                  modifier = Modifier.fillMaxWidth(),
+                  shape = RoundedCornerShape(14.dp),
+                  color = if (cfg.isProxyConfigured) Color(0x285EEAD4) else Color(0x287C9EFF),
+                  border = BorderStroke(
+                    1.dp,
+                    if (cfg.isProxyConfigured) Color(0x665EEAD4) else Color(0x667C9EFF),
+                  ),
+                ) {
+                  Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                      text = if (cfg.isProxyConfigured) {
+                        "Managed AI Ready — No API key needed"
+                      } else {
+                        "Managed AI server not linked yet"
+                      },
+                      style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                      color = Color.White,
+                    )
+                    Text(
+                      text = if (cfg.isProxyConfigured) {
+                        "Requests go through the pre-configured server automatically."
+                      } else {
+                        "Deploy proxy/worker.js and add its link, or pick Manual Key for now."
+                      },
+                      style = MaterialTheme.typography.bodySmall,
+                      color = Color(0xFFB7C4E0),
+                    )
+                  }
+                }
+                TextButton(onClick = { showCustomProxy = !showCustomProxy }) {
+                  Text(if (showCustomProxy) "Hide Custom Server" else "Advanced: Use Custom Server")
+                }
+                if (showCustomProxy) {
+                  OutlinedTextField(
+                    value = proxyUrlDraft,
+                    onValueChange = { proxyUrlDraft = it },
+                    label = { Text("Custom Proxy URL (https://...)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                  )
+                  OutlinedTextField(
+                    value = proxyTokenDraft,
+                    onValueChange = { proxyTokenDraft = it },
+                    label = { Text("Optional Bearer Token") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                  )
+                  Button(
+                    onClick = {
+                      updateCfg { it.copy(managedProxyUrl = proxyUrlDraft.trim()) }
+                      secureKeyStore.saveProxyToken(proxyTokenDraft.trim())
+                      Toast.makeText(context, "Custom server settings saved", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                  ) {
+                    Text("Save Custom Server")
+                  }
+                }
+              } else {
+                OutlinedButton(
+                  onClick = {
+                    runCatching {
+                      context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(MainScreenViewModel.GEMINI_API_KEY_URL)),
+                      )
+                    }
+                  },
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Text("Get Free Gemini API Key (AI Studio)")
+                }
+                OutlinedTextField(
+                  value = apiKeyDraft,
+                  onValueChange = { apiKeyDraft = it },
+                  label = {
+                    Text(if (apiKeyDraft.isNotBlank()) "Gemini API Key (Saved)" else "Gemini API Key")
+                  },
+                  singleLine = true,
+                  visualTransformation = PasswordVisualTransformation(),
+                  modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                  onClick = {
+                    secureKeyStore.saveApiKey(apiKeyDraft.trim())
+                    Toast.makeText(context, "Gemini API key encrypted & saved", Toast.LENGTH_SHORT).show()
+                  },
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Text("Save Gemini API Key")
+                }
+              }
+
+              SettingsToggle(
+                title = "Confirm Every AI Action",
+                subtitle = "Ask before executing any AI step",
+                checked = cfg.confirmAllActions,
+                onCheckedChange = { v -> updateCfg { it.copy(confirmAllActions = v) } },
+              )
+            }
+          }
+        }
+
+        // 2. Battery Optimization
+        if (matches("battery", "power", "saver", "oled", "motion", "optimize", "ultra")) {
+          item {
+            SettingsCard("Battery & Ultra-Low Power") {
+              Text(
+                text = "Adi uses event-driven minute clock ticks, passive accessibility listening (500ms timeout), cached notification labels, and zero idle background polling.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB7C4E0),
+              )
+              SettingsToggle(
+                title = "Ultra-Low Power Mode (True OLED Black)",
+                subtitle = "Pure #000000 background and zero ambient orb redraws",
+                checked = cfg.ultraLowPowerMode,
+                onCheckedChange = { v -> updateCfg { it.copy(ultraLowPowerMode = v) } },
+              )
+              SettingsToggle(
+                title = "Auto Battery Saver (<${cfg.batterySaverThreshold}%)",
+                subtitle = "Automatically pause animations when battery is low",
+                checked = cfg.autoBatterySaver,
+                onCheckedChange = { v -> updateCfg { it.copy(autoBatterySaver = v) } },
+              )
+              SettingsToggle(
+                title = "Reduce Motion",
+                subtitle = "Keep background and transitions static",
+                checked = cfg.reduceMotion,
+                onCheckedChange = { v -> updateCfg { it.copy(reduceMotion = v) } },
+              )
+              OutlinedButton(
+                onClick = {
+                  runCatching {
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                  }
+                },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text("Open Android Battery Optimization Settings")
+              }
+            }
+          }
+        }
+
+        // 3. Unique Features & Digital Wellbeing
+        if (matches("focus", "wellbeing", "notes", "stats", "math", "unique", "launches")) {
+          item {
+            SettingsCard("Focus Mode & Unique Features") {
+              SettingsToggle(
+                title = "Focus Mode",
+                subtitle = "Silence notification peeks & dim distraction apps",
+                checked = cfg.focusModeEnabled,
+                onCheckedChange = { v -> updateCfg { it.copy(focusModeEnabled = v) } },
+              )
+              Text(
+                text = "Tip: Type \"note buy milk\", \"15% of 1200\", \"focus mode\", or \"battery saver\" directly in the Adi command bar — runs offline in <1ms.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB7C4E0),
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text("Saved Quick Notes: $notesCount", style = MaterialTheme.typography.bodyMedium)
+                if (notesCount > 0) {
+                  TextButton(onClick = {
+                    prefs.edit().remove("quick_notes").apply()
+                    notesCount = 0
+                  }) {
+                    Text("Clear Notes")
+                  }
+                }
+              }
+              Text(
+                text = "Apps launched today: $todayLaunches",
+                style = MaterialTheme.typography.bodyMedium,
+              )
+            }
+          }
+        }
+
+        // 4. Home Screen & Widgets
+        if (matches("home", "widget", "clock", "dock", "notification", "icon", "shape", "wallpaper", "hidden")) {
+          item {
+            SettingsCard("Home Screen & Widgets") {
+              SettingsToggle(
+                title = "Clock & Date Widget",
+                subtitle = "Show live clock on home",
+                checked = cfg.showClockWidget,
+                onCheckedChange = { v -> updateCfg { it.copy(showClockWidget = v) } },
+              )
+              SettingsToggle(
+                title = "24-Hour Clock",
+                subtitle = "Use 14:30 instead of 2:30 PM",
+                checked = cfg.clock24Hour,
+                onCheckedChange = { v -> updateCfg { it.copy(clock24Hour = v) } },
+              )
+              SettingsToggle(
+                title = "Battery & Agent Status Pill",
+                subtitle = "Show battery %, charging & agent status",
+                checked = cfg.showSystemStatusWidget,
+                onCheckedChange = { v -> updateCfg { it.copy(showSystemStatusWidget = v) } },
+              )
+              SettingsToggle(
+                title = "Notification Peek Cards",
+                subtitle = "Glanceable recent messages with 1-tap AI reply",
+                checked = cfg.showNotificationsWidget,
+                onCheckedChange = { v -> updateCfg { it.copy(showNotificationsWidget = v) } },
+              )
+              SettingsToggle(
+                title = "Quick Suggestion Chips",
+                subtitle = "Show recent and suggested commands",
+                checked = cfg.showQuickSuggestionsWidget,
+                onCheckedChange = { v -> updateCfg { it.copy(showQuickSuggestionsWidget = v) } },
+              )
+              SettingsToggle(
+                title = "Pinned Apps Dock",
+                subtitle = "Up to 4 pinned favorite apps",
+                checked = cfg.showPinnedDockWidget,
+                onCheckedChange = { v -> updateCfg { it.copy(showPinnedDockWidget = v) } },
+              )
+              SettingsToggle(
+                title = "Minimalist Text-Only Mode",
+                subtitle = "Hide icons on home dock",
+                checked = cfg.minimalistTextMode,
+                onCheckedChange = { v -> updateCfg { it.copy(minimalistTextMode = v) } },
+              )
+              Text("Icon Shape", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AdiIconShape.entries.forEach { shape ->
+                  FilterChip(
+                    selected = cfg.iconShape == shape,
+                    onClick = { updateCfg { it.copy(iconShape = shape) } },
+                    label = { Text(shape.label) },
+                  )
+                }
+              }
+              OutlinedButton(
+                onClick = {
+                  val intent = Intent(Intent.ACTION_SET_WALLPAPER)
+                  runCatching { context.startActivity(Intent.createChooser(intent, "Choose Wallpaper")) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text("Change System Wallpaper")
+              }
+              if (hiddenCount > 0) {
+                OutlinedButton(
+                  onClick = {
+                    prefs.edit().remove("hidden_packages").apply()
+                    hiddenCount = 0
+                    Toast.makeText(context, "Hidden apps restored", Toast.LENGTH_SHORT).show()
+                  },
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Text("Restore $hiddenCount Hidden App(s)")
+                }
+              }
+            }
+          }
+        }
+
+        // 5. Typography & Accessibility
+        if (matches("font", "text", "size", "scale", "contrast", "accessibility", "haptic", "touch")) {
+          item {
+            SettingsCard("Typography & Accessibility") {
+              Text("Font Family", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AdiFontStyle.entries.forEach { style ->
+                  FilterChip(
+                    selected = cfg.fontStyle == style,
+                    onClick = { updateCfg { it.copy(fontStyle = style) } },
+                    label = { Text(style.label, fontFamily = style.family) },
+                  )
+                }
+              }
+              Text("Text Scale", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AdiTextScale.entries.forEach { scale ->
+                  FilterChip(
+                    selected = cfg.textScale == scale,
+                    onClick = { updateCfg { it.copy(textScale = scale) } },
+                    label = { Text(scale.label) },
+                  )
+                }
+              }
+              SettingsToggle("Bold Clock Numerals", "Higher weight for the clock", cfg.boldClock) { v ->
+                updateCfg { it.copy(boldClock = v) }
+              }
+              SettingsToggle("High Contrast Mode", "Solid dark surfaces and crisp borders", cfg.highContrastMode) { v ->
+                updateCfg { it.copy(highContrastMode = v) }
+              }
+              SettingsToggle("Large Touch Targets", "56dp icons & taller buttons", cfg.largeTouchTargets) { v ->
+                updateCfg { it.copy(largeTouchTargets = v) }
+              }
+              SettingsToggle("Haptic Feedback", "Subtle vibration on actions", cfg.hapticFeedback) { v ->
+                updateCfg { it.copy(hapticFeedback = v) }
+              }
+              OutlinedButton(
+                onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) } },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text("Open Android Display & Font Settings")
+              }
+            }
+          }
+        }
+
+        // 6. Gestures
+        if (matches("gesture", "double", "tap", "lock", "swipe", "notification")) {
+          item {
+            SettingsCard("Gestures") {
+              SettingsToggle(
+                title = "Double-Tap to Lock Screen",
+                subtitle = "Double-tap empty home space to lock (Accessibility required)",
+                checked = cfg.doubleTapToLock,
+                onCheckedChange = { v -> updateCfg { it.copy(doubleTapToLock = v) } },
+              )
+              SettingsToggle(
+                title = "Swipe Down for Notifications",
+                subtitle = "Pull down anywhere on home to expand notification shade",
+                checked = cfg.swipeDownNotifications,
+                onCheckedChange = { v -> updateCfg { it.copy(swipeDownNotifications = v) } },
+              )
+            }
+          }
+        }
+
+        // 7. Permissions & System Integration
+        if (matches("permission", "default", "launcher", "accessibility", "overlay", "contacts", "voice", "mic")) {
+          item {
+            SettingsCard("Permissions & System Access") {
+              SettingsPermRow("Default Home Launcher", isDefaultHome) {
+                runCatching { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+              }
+              SettingsPermRow("Accessibility Agent", AdiAccessibilityService.isConnected.value) {
+                runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+              }
+              SettingsPermRow("Floating Overlay", isOverlay) {
+                runCatching {
+                  context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
+                  )
+                }
+              }
+              SettingsPermRow("Notification Peek Access", AdiNotificationListenerService.isConnected.value) {
+                runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+              }
+              SettingsPermRow("Contacts Access", isContacts) {
+                contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
+              }
+              SettingsPermRow("Microphone (Voice Commands)", isVoice) {
+                voiceLauncher.launch(Manifest.permission.RECORD_AUDIO)
+              }
+            }
+          }
+        }
+
+        // 8. Maintenance & About
+        if (matches("reset", "onboarding", "guide", "clear", "recent", "about", "privacy")) {
+          item {
+            SettingsCard("Data & Onboarding") {
+              Text(
+                text = "Credentials are encrypted with AndroidKeyStore AES-256-GCM. Local intents, notes, and calculator never leave your device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB7C4E0),
+              )
+              OutlinedButton(
+                onClick = {
+                  prefs.edit().remove("recent_prompts").apply()
+                  Toast.makeText(context, "Recent prompts cleared", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text("Clear Recent Prompts")
+              }
+              OutlinedButton(
+                onClick = {
+                  updateCfg { it.copy(welcomeSeen = false) }
+                  Toast.makeText(context, "Welcome guide will show next time you return Home", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text("Replay Welcome & Permissions Wizard")
+              }
+              OutlinedButton(
+                onClick = {
+                  val reset = LauncherCustomization(welcomeSeen = true)
+                  cfg = reset
+                  prefsStore.save(reset)
+                  Toast.makeText(context, "Launcher preferences reset", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text("Reset Appearance & Widgets to Defaults")
+              }
+            }
+          }
+        }
+
+        item { Spacer(modifier = Modifier.height(24.dp)) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SettingsCard(
+  title: String,
+  content: @Composable () -> Unit,
+) {
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(18.dp),
+    colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1526)),
+    border = BorderStroke(1.dp, Color(0x28FFFFFF)),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = Color(0xFF5EEAD4),
+      )
+      HorizontalDivider(color = Color(0x1FFFFFFF))
+      content()
+    }
+  }
+}
+
+@Composable
+private fun SettingsToggle(
+  title: String,
+  subtitle: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(10.dp))
+      .clickable { onCheckedChange(!checked) }
+      .padding(vertical = 4.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+      Text(text = title, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+      Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFFB7C4E0))
+    }
+    Switch(checked = checked, onCheckedChange = onCheckedChange)
+  }
+}
+
+@Composable
+private fun SettingsPermRow(
+  title: String,
+  granted: Boolean,
+  onClick: () -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(10.dp))
+      .clickable(onClick = onClick)
+      .padding(vertical = 8.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(text = title, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+    if (granted) {
+      Icon(
+        imageVector = Icons.Default.Check,
+        contentDescription = "Granted",
+        tint = Color(0xFF5EEAD4),
+        modifier = Modifier.size(18.dp),
+      )
+    } else {
+      Text("Enable", style = MaterialTheme.typography.labelMedium, color = Color(0xFF7C9EFF))
+    }
+  }
+}
+
+private fun checkDefaultHome(context: Context): Boolean {
+  val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+  val pkg = context.packageManager
+    .resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+    ?.activityInfo
+    ?.packageName
+  return pkg == context.packageName
+}
+
+private fun readBatteryPercent(context: Context): Int {
+  val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+  val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+  val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+  return if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt() else 100
+}

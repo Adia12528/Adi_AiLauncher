@@ -30,6 +30,9 @@ class AgentOrchestrator(
   private var currentIndex: Int = 0
   private var cachedApps: List<AppInfo> = emptyList()
   private var activeApiKey: String = ""
+  private var activeProxyUrl: String = ""
+  private var activeProxyToken: String = ""
+  private var useManagedProxy: Boolean = false
   private var activeModelId: String = "gemini-2.5-flash"
   private var originalPrompt: String = ""
   private var activeConfirmAll: Boolean = false
@@ -48,9 +51,15 @@ class AgentOrchestrator(
     installedApps: List<AppInfo>,
     confirmAllActions: Boolean = false,
     modelId: String = "gemini-2.5-flash",
+    proxyUrl: String = "",
+    proxyToken: String = "",
+    useProxy: Boolean = false,
   ) {
     cancelled = false
     activeApiKey = apiKey
+    activeProxyUrl = proxyUrl
+    activeProxyToken = proxyToken
+    useManagedProxy = useProxy
     activeModelId = modelId
     originalPrompt = prompt
     activeConfirmAll = confirmAllActions
@@ -73,14 +82,26 @@ class AgentOrchestrator(
       )
     val screenshot = if (needsVision) a11y.captureScreenBitmap() else null
 
-    val planResult = geminiClient.planCommand(
-      apiKey = activeApiKey,
-      userPrompt = promptForPlanner,
-      installedApps = cachedApps,
-      currentScreenUiTree = uiTree,
-      screenshotBitmap = screenshot,
-      modelId = activeModelId,
-    )
+    val planResult = if (useManagedProxy) {
+      geminiClient.planCommandViaProxy(
+        proxyUrl = activeProxyUrl,
+        userPrompt = promptForPlanner,
+        installedApps = cachedApps,
+        currentScreenUiTree = uiTree,
+        screenshotBitmap = screenshot,
+        modelId = activeModelId,
+        proxyAuthToken = activeProxyToken,
+      )
+    } else {
+      geminiClient.planCommand(
+        apiKey = activeApiKey,
+        userPrompt = promptForPlanner,
+        installedApps = cachedApps,
+        currentScreenUiTree = uiTree,
+        screenshotBitmap = screenshot,
+        modelId = activeModelId,
+      )
+    }
     planResult.fold(
       onSuccess = { plan ->
         if (cancelled) return

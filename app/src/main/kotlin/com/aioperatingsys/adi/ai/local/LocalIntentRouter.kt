@@ -13,6 +13,11 @@ sealed interface LocalRouteResult {
   data class NavigateMaps(val destination: String) : LocalRouteResult
   data class WebSearch(val query: String) : LocalRouteResult
   data class DialContact(val contact: ContactInfo) : LocalRouteResult
+  data class SaveNote(val text: String) : LocalRouteResult
+  data class QuickCalc(val expression: String, val result: String) : LocalRouteResult
+  data class ToggleFocusMode(val enabled: Boolean) : LocalRouteResult
+  data class ToggleBatterySaver(val enabled: Boolean) : LocalRouteResult
+  data object OpenAdiSettings : LocalRouteResult
   data class EscalateToCloud(val prompt: String) : LocalRouteResult
 }
 
@@ -66,6 +71,33 @@ class LocalIntentRouter {
     val trimmed = prompt.trim()
     val normalized = trimmed.lowercase()
     if (normalized.isEmpty()) return LocalRouteResult.EscalateToCloud(prompt)
+
+    // Local quick notes (zero-latency, zero-battery)
+    if (normalized.startsWith("note ") || normalized.startsWith("note: ") || normalized.startsWith("remember ")) {
+      val noteText = trimmed
+        .removePrefix("note:").removePrefix("Note:")
+        .removePrefix("note ").removePrefix("Note ")
+        .removePrefix("remember ").removePrefix("Remember ")
+        .trim()
+      if (noteText.isNotEmpty()) return LocalRouteResult.SaveNote(noteText)
+    }
+
+    // Unique local mode switches
+    when (normalized) {
+      "focus", "focus mode", "start focus", "start focus mode", "enable focus mode" ->
+        return LocalRouteResult.ToggleFocusMode(true)
+      "stop focus", "stop focus mode", "disable focus mode", "end focus" ->
+        return LocalRouteResult.ToggleFocusMode(false)
+      "battery saver", "power saver", "low power", "ultra low power", "enable battery saver" ->
+        return LocalRouteResult.ToggleBatterySaver(true)
+      "disable battery saver", "normal power", "stop battery saver" ->
+        return LocalRouteResult.ToggleBatterySaver(false)
+      "adi settings", "launcher settings", "open adi settings" ->
+        return LocalRouteResult.OpenAdiSettings
+    }
+
+    // Quick math evaluation (offline, <1ms)
+    evaluateQuickMath(trimmed)?.let { return LocalRouteResult.QuickCalc(trimmed, it) }
 
     // Multi-step indicators always escalate to Gemini planner
     val multiStepMarkers = listOf(" and ", " then ", ",", " after ", " summarize ", " message ", " send ")
@@ -162,6 +194,33 @@ class LocalIntentRouter {
     return LocalRouteResult.SystemIntent(title, action)
   }
 
+  fun evaluateQuickMath(input: String): String? {
+    val trimmed = input.trim()
+    val percentMatch = PERCENT_REGEX.matchEntire(trimmed)
+    if (percentMatch != null) {
+      val pct = percentMatch.groupValues[1].toDoubleOrNull() ?: return null
+      val base = percentMatch.groupValues[2].toDoubleOrNull() ?: return null
+      return formatNumber((pct / 100.0) * base)
+    }
+    val calcMatch = SIMPLE_CALC_REGEX.matchEntire(trimmed) ?: return null
+    val a = calcMatch.groupValues[1].toDoubleOrNull() ?: return null
+    val op = calcMatch.groupValues[2]
+    val b = calcMatch.groupValues[3].toDoubleOrNull() ?: return null
+    val result = when (op) {
+      "+" -> a + b
+      "-" -> a - b
+      "*", "x", "X", "×" -> a * b
+      "/", "÷" -> if (b == 0.0) return null else a / b
+      else -> return null
+    }
+    return formatNumber(result)
+  }
+
+  private fun formatNumber(value: Double): String {
+    val rounded = if (value % 1.0 == 0.0) value.toLong().toString() else "%.4f".format(java.util.Locale.US, value).trimEnd('0').trimEnd('.')
+    return rounded
+  }
+
   private fun scoreMatch(query: String, target: String): Int {
     if (target == query) return 100
     if (target.startsWith(query)) return 80
@@ -172,5 +231,7 @@ class LocalIntentRouter {
 
   companion object {
     private val ALARM_REGEX = Regex("""\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""")
+    private val SIMPLE_CALC_REGEX = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([+\-*xX×/÷])\s*(-?\d+(?:\.\d+)?)\s*$""")
+    private val PERCENT_REGEX = Regex("""^\s*(\d+(?:\.\d+)?)\s*%\s*of\s*(-?\d+(?:\.\d+)?)\s*$""", RegexOption.IGNORE_CASE)
   }
 }

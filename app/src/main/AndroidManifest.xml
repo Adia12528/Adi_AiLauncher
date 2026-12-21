@@ -33,6 +33,17 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.settings.AdiSettingsActivity"
+            android:exported="true"
+            android:label="Adi Settings"
+            android:taskAffinity="com.aioperatingsys.adi.settings">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".agent.accessibility.AdiAccessibilityService"
             android:exported="true"

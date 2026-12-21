@@ -80,4 +80,74 @@ class LocalIntentRouterTest {
     assertTrue(result is LocalRouteResult.DialContact)
     assertEquals("+919876543210", (result as LocalRouteResult.DialContact).contact.phoneNumber)
   }
+
+  @Test
+  fun route_uniqueLocalUtilitiesWorkOffline() {
+    val calc = router.route("245 * 18", sampleApps)
+    assertTrue(calc is LocalRouteResult.QuickCalc)
+    assertEquals("4410", (calc as LocalRouteResult.QuickCalc).result)
+
+    val pct = router.route("15% of 1200", sampleApps)
+    assertTrue(pct is LocalRouteResult.QuickCalc)
+    assertEquals("180", (pct as LocalRouteResult.QuickCalc).result)
+
+    val note = router.route("note buy milk", sampleApps)
+    assertTrue(note is LocalRouteResult.SaveNote)
+    assertEquals("buy milk", (note as LocalRouteResult.SaveNote).text)
+
+    val focus = router.route("focus mode", sampleApps)
+    assertTrue(focus is LocalRouteResult.ToggleFocusMode)
+    assertTrue((focus as LocalRouteResult.ToggleFocusMode).enabled)
+
+    val eco = router.route("battery saver", sampleApps)
+    assertTrue(eco is LocalRouteResult.ToggleBatterySaver)
+    assertTrue((eco as LocalRouteResult.ToggleBatterySaver).enabled)
+
+    val settings = router.route("adi settings", sampleApps)
+    assertTrue(settings is LocalRouteResult.OpenAdiSettings)
+  }
+
+  @Test
+  fun route_edgeCasesHandledSafely() {
+    // Division by zero does not crash or return Infinity/NaN
+    assertEquals(null, router.evaluateQuickMath("10 / 0"))
+
+    // Decimals & negative numbers
+    assertEquals("2.5", router.evaluateQuickMath("5 / 2"))
+    assertEquals("-3", router.evaluateQuickMath("2 - 5"))
+
+    // Non-math text returns null
+    assertEquals(null, router.evaluateQuickMath("hello world"))
+
+    // Invalid alarm hour escalates instead of crashing
+    val invalidAlarm = router.route("set alarm 99:99", sampleApps)
+    assertTrue(invalidAlarm is LocalRouteResult.EscalateToCloud)
+
+    // Empty/whitespace prompt escalates cleanly
+    assertTrue(router.route("   ", sampleApps) is LocalRouteResult.EscalateToCloud)
+
+    // Alternative note & mode commands
+    val rem = router.route("remember parking level B2", sampleApps)
+    assertTrue(rem is LocalRouteResult.SaveNote)
+    assertEquals("parking level B2", (rem as LocalRouteResult.SaveNote).text)
+
+    val stopFocus = router.route("stop focus", sampleApps)
+    assertTrue(stopFocus is LocalRouteResult.ToggleFocusMode)
+    assertEquals(false, (stopFocus as LocalRouteResult.ToggleFocusMode).enabled)
+
+    val normalPower = router.route("normal power", sampleApps)
+    assertTrue(normalPower is LocalRouteResult.ToggleBatterySaver)
+    assertEquals(false, (normalPower as LocalRouteResult.ToggleBatterySaver).enabled)
+
+    // PM alarm conversion
+    val pmAlarm = router.route("set 7:30 pm alarm", sampleApps)
+    assertTrue(pmAlarm is LocalRouteResult.SetAlarm)
+    assertEquals(19, (pmAlarm as LocalRouteResult.SetAlarm).hour)
+    assertEquals(30, pmAlarm.minute)
+
+    // 12 AM -> 00:00
+    val midnight = router.route("set 12 am alarm", sampleApps)
+    assertTrue(midnight is LocalRouteResult.SetAlarm)
+    assertEquals(0, (midnight as LocalRouteResult.SetAlarm).hour)
+  }
 }

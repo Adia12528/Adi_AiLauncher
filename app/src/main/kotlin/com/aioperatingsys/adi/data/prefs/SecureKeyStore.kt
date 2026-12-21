@@ -42,6 +42,22 @@ class SecureKeyStore(private val prefs: SharedPreferences) {
     return legacy
   }
 
+  fun saveProxyToken(rawToken: String) {
+    val trimmed = rawToken.trim()
+    if (trimmed.isEmpty()) {
+      prefs.edit().remove(KEY_ENCRYPTED_PROXY_TOKEN).apply()
+      return
+    }
+    prefs.edit()
+      .putString(KEY_ENCRYPTED_PROXY_TOKEN, encrypt(trimmed))
+      .apply()
+  }
+
+  fun loadProxyToken(): String {
+    val encrypted = prefs.getString(KEY_ENCRYPTED_PROXY_TOKEN, null) ?: return ""
+    return decrypt(encrypted).orEmpty()
+  }
+
   private fun encrypt(plaintext: String): String {
     return runCatching {
       val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -90,5 +106,6 @@ class SecureKeyStore(private val prefs: SharedPreferences) {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val KEY_ENCRYPTED_API = "gemini_api_key_enc"
     private const val KEY_LEGACY_API = "gemini_api_key"
+    private const val KEY_ENCRYPTED_PROXY_TOKEN = "managed_proxy_token_enc"
   }
 }
