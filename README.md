@@ -7,7 +7,8 @@
 [![Platform](https://img.shields.io/badge/Android-12%2B%20(API%2031%2B)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Gemini](https://img.shields.io/badge/AI-Gemini%202.5%20Flash%20%2F%20Pro-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev)
+[![Gemini](https://img.shields.io/badge/AI-Gemini%203.5%20Flash%20Lite%20%2F%20Flash-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev)
+[![Version](https://img.shields.io/badge/Release-v1.1.0%20(build%202)-5EEAD4?style=flat-square)](version.json)
 
 [Download Debug APK](releases/Adi-v1.0-debug.apk) • [Architecture](#architecture) • [Features](#features) • [Setup & Gestures](#setup--gestures) • [Build from Source](#build-from-source)
 
@@ -44,12 +45,17 @@ flowchart TD
 
 ## Features
 
-### 1. Hybrid AI & Agentic Automation
-- **Local Router (<10ms, Offline)**: Instant fuzzy matching for installed apps, contacts (`Call <name>`), system settings (`Wi-Fi`, `Bluetooth`, `DND`), alarms (`Set 7 AM alarm`), YouTube searches, Maps navigation, and web searches.
-- **Cloud Planner (BYOK)**: Direct REST integration with **Gemini 2.5 Flash** or **Gemini 2.5 Pro** (`x-goog-api-key` header), encrypted locally via **AndroidKeyStore AES-256-GCM** (`SecureKeyStore`).
-- **Multi-Turn Screen Observation**: `OBSERVE_SCREEN` loop lets Adi open an app, inspect the newly rendered UI tree or screenshot, and plan the next steps dynamically.
-- **Vision Fallback**: Uses Android's `AccessibilityService.takeScreenshot()` to analyze unlabeled UIs or summarize screen content into Calendar events.
-- **SafetyGate & Floating Overlay**: Pauses for user confirmation before sensitive actions (`SEND_WHATSAPP`, `DIAL_NUMBER`, or every step when *Confirm Every AI Action* is enabled) and shows a draggable **Stop** pill above third-party apps (`AdiOverlayService`).
+### 1. Hybrid AI, Zero-Key Managed Proxy & Voice Wake-Up
+- **Zero-Key Managed AI (Default)**: Pre-configured **Cloudflare Worker proxy** (`proxy/worker.js`) powered by **Gemini 3.5 Flash Lite / Flash** so users get AI automation right out of the box with no API key required.
+- **Manual Key (BYOK) Option**: Direct REST integration with your own Gemini API key, encrypted locally via **AndroidKeyStore AES-256-GCM** (`SecureKeyStore`), plus **1-tap AI Studio link + clipboard auto-detect**.
+- **Smart Voice Wake-Up ("Adi")**: Foreground `SpeechRecognizer` wake-word mode (`"Adi"`, `"Hey Adi"`, `"Ok Adi open YouTube"`) with an animated glowing radial aura overlay reacting live to voice volume, quick-command chips, and battery-safe exponential backoff.
+- **Local Router (<10ms, Offline)**: Instant fuzzy matching for installed apps, contacts (`Call <name>`), system settings (`Wi-Fi`, `Bluetooth`, `DND`), alarms (`Set 7 AM alarm`), YouTube/Maps/web search, **instant calculator** (`245 * 18`, `15% of 1200`), **quick notes** (`note buy milk`), **Focus Mode** (`focus mode`), and **Battery Saver** (`battery saver`).
+- **Multi-Turn Screen Observation & Vision Fallback**: `OBSERVE_SCREEN` loop + `AccessibilityService.takeScreenshot()` for unlabeled UIs and screen summaries.
+- **SafetyGate & Floating Overlay**: Pauses for user confirmation before sensitive actions (`SEND_WHATSAPP`, `DIAL_NUMBER`, or every step when *Confirm Every AI Action* is enabled) and shows a draggable **Stop** pill (`AdiOverlayService`).
+
+### 2. AI Error Guard & In-App Auto-Updater
+- **Self-Healing Error Guard** (`AdiErrorGuard` + `AdiApplication`): Captures crashes and non-fatal failures, redacts secrets (`AIza...`, `AQ....`, `Bearer ...`), applies safe local auto-fixes, returns a plain-English Gemini diagnosis, and forwards sanitized reports to the developer's `/report-error` endpoint (Cloudflare Logs + optional Discord webhook).
+- **GitHub-Backed Auto-Updater** (`AdiUpdater` + `version.json`): Checks every 12 hours (or manually in **Adi Settings → `Updates`**), downloads the APK with live progress, and installs via `FileProvider`.
 
 ### 2. Ergonomic Launcher UX
 - **Clean, Clutter-Free Home**: Settings, Guide, and Setup stay hidden from the main canvas—accessed anytime by **pressing & holding empty home space for 2 seconds**.
@@ -61,9 +67,10 @@ flowchart TD
   - Long-press context menu (**Pin/Unpin**, **App Info**, **Hide from Drawer**, **Uninstall**).
 - **Inline Notification Peek**: Surfaces recent notifications on the home screen with 1-tap **Open**, **Reply** (pre-fills AI prompt), and **Dismiss**.
 
-### 3. Customization & Accessibility (`Adi Control Center`)
-- **Widgets**: Toggle Clock & Date, 24h/12h format, Battery & Agent Status pill, Notification Peek cards, Quick Suggestions, Pinned Dock, and **Minimalist Text-Only Mode**.
-- **Icon & Appearance**: Switch icon shapes (*Circle*, *Rounded*, *Soft Square*) and launch the system wallpaper picker.
+### 3. Dedicated `Adi Settings` App, Battery Saver & Accessibility
+- **Dedicated Settings App** (`AdiSettingsActivity`): Standalone launcher entry (`Adi Settings`), also opened via 2s hold menu, `"adi settings"`, or `Full App` button — searchable with 1-tap chips (`All`, `AI`, `Battery`, `Voice`, `Updates`, `Errors`, `Widgets`, `Permissions`).
+- **Ultra-Low Battery Stack**: Event-driven `ACTION_TIME_TICK` clock (no polling), passive accessibility (`typeWindowStateChanged`, 500ms timeout), cached notification labels, filtered package receiver, voice-wake backoff, 5-minute error-report cooldown, and **True OLED `#000000` Ultra-Low Power Mode** (+ `Auto Battery Saver` below 25%).
+- **Widgets & Appearance**: Clock & Date, 24h/12h format, Battery & Agent Status pill, Notification Peek cards, Quick Suggestions, Pinned Dock, **Minimalist Text-Only Mode**, **Focus Mode**, icon shapes (*Circle*, *Rounded*, *Soft Square*), and system wallpaper picker.
 - **Text & Font**: *Modern Sans*, *Editorial Serif*, *Terminal Mono*; text scale (*Compact*, *Default*, *Large*, *XL*); Bold Clock numerals.
 - **Accessibility**: *High Contrast Mode*, *Reduce Motion*, *Large Touch Targets*, *Haptic Feedback*, and *Confirm Every AI Action*.
 
@@ -85,24 +92,35 @@ flowchart TD
 
 ```text
 app/src/main/kotlin/com/aioperatingsys/adi/
+├── AdiApplication.kt                              # Installs AdiErrorGuard globally
 ├── agent/
 │   ├── accessibility/AdiAccessibilityService.kt   # UI-tree, gestures, takeScreenshot()
 │   ├── intent/IntentExecutor.kt                   # Intents, DND, alarms, brightness, deep links
 │   ├── notifications/AdiNotificationListenerService.kt
 │   └── orchestrator/AgentOrchestrator.kt          # Plan -> Confirm -> Execute -> Observe loop
 ├── ai/
-│   ├── cloud/GeminiClient.kt                      # Gemini 2.5 Flash/Pro multimodal REST client
-│   └── local/LocalIntentRouter.kt                 # <10ms offline router
+│   ├── cloud/GeminiClient.kt                      # Managed Proxy + BYOK Gemini REST client
+│   ├── local/LocalIntentRouter.kt                 # <10ms offline router, math, notes, focus
+│   └── voice/AdiVoiceWakeManager.kt               # Foreground "Adi" wake-word recognizer
 ├── data/
 │   ├── apps/AppInfo.kt                            # PackageManager loader & classifier
 │   ├── contacts/ContactInfo.kt                    # ContactsContract loader
 │   └── prefs/
-│       ├── LauncherPrefs.kt                       # Widgets, fonts, accessibility, gestures
-│       └── SecureKeyStore.kt                      # AndroidKeyStore AES-256-GCM BYOK storage
+│       ├── LauncherPrefs.kt                       # Widgets, AI mode, battery, voice, gestures
+│       └── SecureKeyStore.kt                      # AndroidKeyStore AES-256-GCM encryption
+├── diagnostics/AdiErrorGuard.kt                   # Crash capture, redaction, auto-fix & reports
+├── update/AdiUpdater.kt                           # GitHub-backed in-app auto-updater
 └── ui/
     ├── main/MainScreen.kt & MainScreenViewModel.kt
     ├── overlay/AdiOverlayService.kt               # Draggable floating Stop pill
-    └── settings/AdiSettingsSheet.kt               # Adi Control Center
+    └── settings/
+        ├── AdiSettingsActivity.kt                 # Dedicated full-screen Adi Settings app
+        └── AdiSettingsSheet.kt                    # Quick Control Center sheet
+proxy/
+├── worker.js                                      # Cloudflare Worker (Zero-Key AI + /report-error)
+├── wrangler.toml
+└── README.md
+version.json                                       # Live release manifest for AdiUpdater
 ```
 
 ---
