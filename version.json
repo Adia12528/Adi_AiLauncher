@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "1.2.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.2.0.apk",
-  "changelog": "Signed ~2.6 MB release build! Adi Settings now visible in All Apps, Spoken AI Replies (TTS), Smart Routines (Good Night / Work Mode / Normal), Settings JSON Backup Export, and Cloudflare Worker rate limiting."
+  "versionCode": 4,
+  "versionName": "1.2.1",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.2.1.apk",
+  "changelog": "Replaced the old 'All Apps' button with a sleek swipe-up indicator handle. Swipe up from the indicator (or anywhere on Home) to open All Apps!"
 }

@@ -835,35 +835,43 @@ fun MainScreen(
                 }
               }
 
-              Surface(
-                onClick = {
-                  triggerHaptic()
-                  showDrawer = true
-                },
-                shape = RoundedCornerShape(20.dp),
-                color = surfaceFill,
-                border = BorderStroke(1.dp, surfaceBorder),
+              // Modern swipe-up handle indicator for All Apps (swipe up anywhere or from here)
+              Column(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(20.dp))
+                  .pointerInput(Unit) {
+                    detectVerticalDragGestures { _, dragAmount ->
+                      if (dragAmount < -18f) {
+                        triggerHaptic()
+                        showDrawer = true
+                      }
+                    }
+                  }
+                  .pointerInput(Unit) {
+                    detectTapGestures(
+                      onTap = {
+                        triggerHaptic()
+                        showDrawer = true
+                      },
+                    )
+                  }
+                  .padding(horizontal = 28.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
               ) {
-                Row(
-                  modifier = Modifier.padding(
-                    horizontal = if (cfg.largeTouchTargets) 20.dp else 16.dp,
-                    vertical = if (cfg.largeTouchTargets) 11.dp else 8.dp,
-                  ),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.KeyboardArrowUp,
-                    contentDescription = "All Apps",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp),
-                  )
-                  Text(
-                    text = "All Apps (${uiState.visibleApps.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                  )
-                }
+                Icon(
+                  imageVector = Icons.Default.KeyboardArrowUp,
+                  contentDescription = "Swipe up for All Apps",
+                  tint = Color.White.copy(alpha = 0.78f),
+                  modifier = Modifier.size(22.dp),
+                )
+                Box(
+                  modifier = Modifier
+                    .width(42.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.45f)),
+                )
               }
             }
           }
