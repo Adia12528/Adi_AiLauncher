@@ -250,8 +250,8 @@ private fun SetupSection(
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.primary,
   )
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    AdiAiMode.entries.forEach { mode ->
+  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(AdiAiMode.entries) { mode ->
       FilterChip(
         selected = cfg.aiMode == mode,
         onClick = { onUpdate { it.copy(aiMode = mode) } },
@@ -449,8 +449,8 @@ private fun WidgetsSection(
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.primary,
   )
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    AdiIconShape.entries.forEach { shape ->
+  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(AdiIconShape.entries) { shape ->
       FilterChip(
         selected = cfg.iconShape == shape,
         onClick = { onUpdate { it.copy(iconShape = shape) } },
@@ -511,8 +511,8 @@ private fun TextFontSection(
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.primary,
   )
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    AdiFontStyle.entries.forEach { style ->
+  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(AdiFontStyle.entries) { style ->
       FilterChip(
         selected = cfg.fontStyle == style,
         onClick = { onUpdate { it.copy(fontStyle = style) } },
@@ -526,8 +526,8 @@ private fun TextFontSection(
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.primary,
   )
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    AdiTextScale.entries.forEach { scale ->
+  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(AdiTextScale.entries) { scale ->
       FilterChip(
         selected = cfg.textScale == scale,
         onClick = { onUpdate { it.copy(textScale = scale) } },

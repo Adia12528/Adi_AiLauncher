@@ -2053,8 +2053,8 @@ private fun HomeLongPressMenuSheet(
         style = MaterialTheme.typography.labelLarge,
         color = AccentCyan,
       )
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AdiIconShape.entries.forEach { shape ->
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(AdiIconShape.entries) { shape ->
           FilterChip(
             selected = cfg.iconShape == shape,
             onClick = { onUpdateCustomization { it.copy(iconShape = shape) } },

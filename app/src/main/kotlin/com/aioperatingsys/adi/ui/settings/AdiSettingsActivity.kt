@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -221,6 +222,7 @@ private fun AdiSettingsAppScreen(
       modifier = Modifier
         .fillMaxSize()
         .safeDrawingPadding()
+        .imePadding()
         .padding(horizontal = 16.dp),
     ) {
       Row(
@@ -284,8 +286,8 @@ private fun AdiSettingsAppScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFB7C4E0),
               )
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AdiAiMode.entries.forEach { mode ->
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiAiMode.entries) { mode ->
                   FilterChip(
                     selected = cfg.aiMode == mode,
                     onClick = { updateCfg { it.copy(aiMode = mode) } },
@@ -547,8 +549,8 @@ private fun AdiSettingsAppScreen(
                 onCheckedChange = { v -> updateCfg { it.copy(minimalistTextMode = v) } },
               )
               Text("Icon Shape", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AdiIconShape.entries.forEach { shape ->
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiIconShape.entries) { shape ->
                   FilterChip(
                     selected = cfg.iconShape == shape,
                     onClick = { updateCfg { it.copy(iconShape = shape) } },
@@ -586,8 +588,8 @@ private fun AdiSettingsAppScreen(
           item {
             SettingsCard("Typography & Accessibility") {
               Text("Font Family", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AdiFontStyle.entries.forEach { style ->
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiFontStyle.entries) { style ->
                   FilterChip(
                     selected = cfg.fontStyle == style,
                     onClick = { updateCfg { it.copy(fontStyle = style) } },
@@ -596,8 +598,8 @@ private fun AdiSettingsAppScreen(
                 }
               }
               Text("Text Scale", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AdiTextScale.entries.forEach { scale ->
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiTextScale.entries) { scale ->
                   FilterChip(
                     selected = cfg.textScale == scale,
                     onClick = { updateCfg { it.copy(textScale = scale) } },
