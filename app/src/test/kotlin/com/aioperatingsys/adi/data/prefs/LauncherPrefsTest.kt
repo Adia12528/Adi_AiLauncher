@@ -1,0 +1,40 @@
+package com.aioperatingsys.adi.data.prefs
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LauncherPrefsTest {
+
+  @Test
+  fun customization_defaultsAreSensible() {
+    val cfg = LauncherCustomization()
+    assertTrue(cfg.showClockWidget)
+    assertTrue(cfg.showSystemStatusWidget)
+    assertTrue(cfg.showQuickSuggestionsWidget)
+    assertTrue(cfg.showPinnedDockWidget)
+    assertTrue(cfg.clock24Hour)
+    assertEquals(AdiFontStyle.SANS, cfg.fontStyle)
+    assertEquals(AdiTextScale.DEFAULT, cfg.textScale)
+    assertFalse(cfg.highContrastMode)
+    assertFalse(cfg.reduceMotion)
+    assertFalse(cfg.largeTouchTargets)
+    assertTrue(cfg.hapticFeedback)
+    assertFalse(cfg.confirmAllActions)
+    assertFalse(cfg.minimalistTextMode)
+    assertTrue(cfg.doubleTapToLock)
+    assertTrue(cfg.swipeDownNotifications)
+    assertEquals(AdiGeminiModel.FLASH, cfg.geminiModel)
+    assertEquals(AdiIconShape.CIRCLE, cfg.iconShape)
+    assertFalse(cfg.welcomeSeen)
+  }
+
+  @Test
+  fun fontStyleAndScale_valuesAreDistinct() {
+    assertEquals(3, AdiFontStyle.entries.size)
+    assertEquals(4, AdiTextScale.entries.size)
+    assertTrue(AdiTextScale.EXTRA_LARGE.multiplier > AdiTextScale.DEFAULT.multiplier)
+    assertTrue(AdiTextScale.COMPACT.multiplier < AdiTextScale.DEFAULT.multiplier)
+  }
+}

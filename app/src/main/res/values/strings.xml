@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Adi</string>
+    <string name="accessibility_service_description">Allows Adi to inspect screen content and automate multi-step actions across apps on your behalf.</string>
+</resources>

@@ -1,0 +1,1843 @@
+package com.aioperatingsys.adi.ui.main
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
+import com.aioperatingsys.adi.agent.notifications.NotificationPeek
+import com.aioperatingsys.adi.agent.orchestrator.OrchestratorState
+import com.aioperatingsys.adi.data.apps.AppCategory
+import com.aioperatingsys.adi.data.apps.AppInfo
+import com.aioperatingsys.adi.data.prefs.AdiIconShape
+import com.aioperatingsys.adi.data.prefs.LauncherCustomization
+import com.aioperatingsys.adi.ui.settings.AdiSettingsSheet
+import com.aioperatingsys.adi.ui.settings.SettingsTab
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+private val QUICK_SUGGESTIONS = listOf(
+  "Open Wi-Fi",
+  "Set 7 AM alarm",
+  "YouTube lo-fi beats",
+  "Summarize screen",
+)
+
+private val DeepBgTop = Color(0xFF070A12)
+private val DeepBgBottom = Color(0xFF0E1526)
+private val GlassFill = Color(0x28FFFFFF)
+private val GlassBorder = Color(0x38FFFFFF)
+private val HighContrastFill = Color(0xFF121A2B)
+private val HighContrastBorder = Color(0xB3FFFFFF)
+private val SubtleText = Color(0xFFB7C4E0)
+private val AccentCyan = Color(0xFF5EEAD4)
+private val AccentBlue = Color(0xFF7C9EFF)
+private val AccentViolet = Color(0xFFB388FF)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(
+  onItemClick: (NavKey) -> Unit,
+  modifier: Modifier = Modifier,
+  viewModel: MainScreenViewModel = viewModel(),
+) {
+  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val cfg = uiState.customization
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val haptics = LocalHapticFeedback.current
+  val baseDensity = LocalDensity.current
+
+  var showDrawer by remember { mutableStateOf(false) }
+  var showHomeHoldMenu by remember { mutableStateOf(false) }
+  var settingsSheetTab by remember { mutableStateOf<SettingsTab?>(null) }
+  var contextMenuApp by remember { mutableStateOf<AppInfo?>(null) }
+
+  fun triggerHaptic() {
+    if (cfg.hapticFeedback) {
+      haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+  }
+
+  BackHandler(enabled = showDrawer) {
+    showDrawer = false
+  }
+  BackHandler(enabled = !showDrawer) {
+    // Launcher root stays on home screen when Back is pressed.
+  }
+
+  val runtimePermissionsLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestMultiplePermissions(),
+  ) { results ->
+    if (results[Manifest.permission.READ_CONTACTS] == true) {
+      viewModel.refreshContacts()
+    }
+    viewModel.refreshPermissions()
+  }
+
+  val contactsPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission(),
+  ) { granted ->
+    if (granted) {
+      viewModel.refreshContacts()
+    }
+  }
+
+  val voiceLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.StartActivityForResult(),
+  ) { result ->
+    if (result.resultCode == Activity.RESULT_OK) {
+      val spoken = result.data
+        ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+        ?.firstOrNull()
+        ?.trim()
+      if (!spoken.isNullOrEmpty()) {
+        viewModel.onPromptChange(spoken)
+        viewModel.submitPrompt(spoken)
+      }
+    }
+  }
+
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshPermissions()
+        viewModel.refreshApps()
+        viewModel.refreshBattery()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  var now by remember { mutableStateOf(LocalDateTime.now()) }
+  LaunchedEffect(Unit) {
+    while (true) {
+      now = LocalDateTime.now()
+      delay(15_000L)
+    }
+  }
+
+  val isAgentActive = uiState.orchestratorState is OrchestratorState.Planning ||
+    uiState.orchestratorState is OrchestratorState.Running
+
+  val surfaceFill = if (cfg.highContrastMode) HighContrastFill else GlassFill
+  val surfaceBorder = if (cfg.highContrastMode) HighContrastBorder else GlassBorder
+  val fontFamily = cfg.fontStyle.family
+  val scaledDensity = Density(
+    density = baseDensity.density,
+    fontScale = baseDensity.fontScale * cfg.textScale.multiplier,
+  )
+
+  val customTypography = MaterialTheme.typography.copy(
+    displayMedium = MaterialTheme.typography.displayMedium.copy(fontFamily = fontFamily),
+    titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = fontFamily),
+    bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = fontFamily),
+    bodySmall = MaterialTheme.typography.bodySmall.copy(fontFamily = fontFamily),
+    labelLarge = MaterialTheme.typography.labelLarge.copy(fontFamily = fontFamily),
+    labelMedium = MaterialTheme.typography.labelMedium.copy(fontFamily = fontFamily),
+    labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = fontFamily),
+  )
+
+  val appIconShape: Shape = when (cfg.iconShape) {
+    AdiIconShape.CIRCLE -> CircleShape
+    AdiIconShape.ROUNDED -> RoundedCornerShape(14.dp)
+    AdiIconShape.SQUIRCLE -> RoundedCornerShape(20.dp)
+  }
+
+  MaterialTheme(
+    colorScheme = MaterialTheme.colorScheme,
+    typography = customTypography,
+  ) {
+    CompositionLocalProvider(LocalDensity provides scaledDensity) {
+      if (!cfg.welcomeSeen) {
+        AdiWelcomeScreen(
+          uiState = uiState,
+          reduceMotion = cfg.reduceMotion,
+          onRequestRuntimePermissions = {
+            runtimePermissionsLauncher.launch(
+              arrayOf(
+                Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.READ_CONTACTS,
+              ),
+            )
+          },
+          onOpenDefaultLauncher = {
+            context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+          },
+          onOpenAccessibility = {
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+          },
+          onOpenOverlay = {
+            context.startActivity(
+              Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+              ),
+            )
+          },
+          onOpenNotificationAccess = {
+            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+          },
+          onContinue = {
+            triggerHaptic()
+            viewModel.updateCustomization { it.copy(welcomeSeen = true) }
+          },
+        )
+      } else {
+        Box(
+          modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+              awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val releasedOrDragged = withTimeoutOrNull(1800L) {
+                  while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null || !change.pressed) {
+                      return@withTimeoutOrNull true
+                    }
+                    if ((change.position - down.position).getDistance() > 24f) {
+                      return@withTimeoutOrNull true
+                    }
+                  }
+                }
+                if (releasedOrDragged == null) {
+                  triggerHaptic()
+                  showHomeHoldMenu = true
+                }
+              }
+            }
+            .pointerInput(cfg.doubleTapToLock) {
+              detectTapGestures(
+                onDoubleTap = {
+                  if (cfg.doubleTapToLock) {
+                    triggerHaptic()
+                    viewModel.lockScreenWithGesture()
+                  }
+                },
+              )
+            }
+            .pointerInput(cfg.swipeDownNotifications) {
+              detectVerticalDragGestures { _, dragAmount ->
+                if (dragAmount < -36f) {
+                  showDrawer = true
+                } else if (dragAmount > 44f && cfg.swipeDownNotifications) {
+                  viewModel.openNotificationsWithGesture()
+                }
+              }
+            },
+        ) {
+          AdiAmbientBackground(
+            isAgentActive = isAgentActive,
+            reduceMotion = cfg.reduceMotion,
+            highContrast = cfg.highContrastMode,
+          )
+
+          BoxWithConstraints(
+            modifier = Modifier
+              .fillMaxSize()
+              .safeDrawingPadding()
+              .imePadding(),
+          ) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = maxHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+              // Top bar: Clean Clock & System Status Widgets (Settings/Guide accessed via 2s hold)
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+              ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  if (cfg.showClockWidget) {
+                    val timePattern = if (cfg.clock24Hour) "HH:mm" else "h:mm a"
+                    Text(
+                      text = now.format(DateTimeFormatter.ofPattern(timePattern)),
+                      style = MaterialTheme.typography.displayMedium.copy(
+                        fontWeight = if (cfg.boldClock) FontWeight.SemiBold else FontWeight.Light,
+                      ),
+                      color = Color.White,
+                    )
+                    Text(
+                      text = now.format(DateTimeFormatter.ofPattern("EEE, MMM d")),
+                      style = MaterialTheme.typography.bodyMedium,
+                      color = if (cfg.highContrastMode) Color.White else SubtleText,
+                    )
+                  }
+                  if (cfg.showSystemStatusWidget) {
+                    Surface(
+                      shape = RoundedCornerShape(12.dp),
+                      color = surfaceFill,
+                      border = BorderStroke(1.dp, surfaceBorder),
+                    ) {
+                      val chargeLabel = if (uiState.isCharging) " • Charging" else ""
+                      val agentLabel = if (uiState.isAccessibilityEnabled) "Agent On" else "Agent Off"
+                      Text(
+                        text = "${uiState.batteryPercent}%$chargeLabel • $agentLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (uiState.isAccessibilityEnabled) AccentCyan else SubtleText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                      )
+                    }
+                  }
+                }
+              }
+
+            // Calm upper area: Inline Notification Peek cards (Niagara-style + AI Reply)
+            if (cfg.showNotificationsWidget && uiState.notifications.isNotEmpty()) {
+              Column(
+                modifier = Modifier
+                  .widthIn(max = 560.dp)
+                  .fillMaxWidth()
+                  .padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                uiState.notifications.take(2).forEach { notif ->
+                  NotificationPeekCard(
+                    notif = notif,
+                    fill = surfaceFill,
+                    border = surfaceBorder,
+                    onOpen = {
+                      triggerHaptic()
+                      viewModel.openNotificationApp(notif.packageName)
+                    },
+                    onAiReply = {
+                      triggerHaptic()
+                      viewModel.onPromptChange("Message ${notif.title} on ${notif.appName}: ")
+                    },
+                    onDismiss = {
+                      triggerHaptic()
+                      viewModel.dismissNotification(notif.key)
+                    },
+                  )
+                }
+              }
+            }
+
+            // Spacious calm upper canvas; keeps interactive controls in ergonomic thumb zone
+            Spacer(modifier = Modifier.weight(1f, fill = true))
+
+            // Thumb-Zone Center: Adi Status Header + Command Bar + Universal Search Chips + Progress
+            Column(
+              modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .padding(vertical = 12.dp)
+                .animateContentSize(),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              AdiHeaderBadge(
+                isAgentActive = isAgentActive,
+                isReady = uiState.isAccessibilityEnabled && uiState.hasGeminiKey,
+              )
+
+              GlowingCommandBar(
+                prompt = uiState.prompt,
+                isAgentActive = isAgentActive,
+                highContrast = cfg.highContrastMode,
+                fontFamily = fontFamily,
+                onPromptChange = viewModel::onPromptChange,
+                onSubmit = {
+                  triggerHaptic()
+                  viewModel.submitPrompt()
+                },
+                onVoiceClick = {
+                  triggerHaptic()
+                  val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                      RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                      RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                    )
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Tell Adi what to do")
+                  }
+                  runCatching { voiceLauncher.launch(intent) }
+                },
+              )
+
+              if (uiState.prompt.isNotBlank()) {
+                val queryText = uiState.prompt.trim()
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  items(uiState.localMatches, key = { it.packageName }) { app ->
+                    GlassChip(
+                      label = app.label,
+                      fill = surfaceFill,
+                      border = surfaceBorder,
+                      onClick = {
+                        triggerHaptic()
+                        viewModel.launchApp(app)
+                      },
+                    )
+                  }
+                  items(uiState.contactMatches, key = { "contact_${it.name}" }) { contact ->
+                    GlassChip(
+                      label = "Call ${contact.name}",
+                      fill = surfaceFill,
+                      border = AccentCyan.copy(alpha = 0.6f),
+                      onClick = {
+                        triggerHaptic()
+                        viewModel.dialContact(contact)
+                      },
+                    )
+                  }
+                  item(key = "inline_web") {
+                    GlassChip(
+                      label = "Web: $queryText",
+                      fill = surfaceFill,
+                      border = AccentBlue.copy(alpha = 0.6f),
+                      onClick = {
+                        triggerHaptic()
+                        viewModel.submitPrompt("search $queryText")
+                      },
+                    )
+                  }
+                  item(key = "inline_yt") {
+                    GlassChip(
+                      label = "YouTube: $queryText",
+                      fill = surfaceFill,
+                      border = AccentViolet.copy(alpha = 0.6f),
+                      onClick = {
+                        triggerHaptic()
+                        viewModel.submitPrompt("youtube $queryText")
+                      },
+                    )
+                  }
+                }
+              } else if (cfg.showQuickSuggestionsWidget) {
+                val chips = remember(uiState.recentPrompts) {
+                  (uiState.recentPrompts + QUICK_SUGGESTIONS).distinct().take(6)
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  items(chips) { suggestion ->
+                    GlassChip(
+                      label = suggestion,
+                      fill = surfaceFill,
+                      border = surfaceBorder,
+                      onClick = {
+                        triggerHaptic()
+                        viewModel.submitPrompt(suggestion)
+                      },
+                    )
+                  }
+                }
+              }
+
+              OrchestratorStatusBanner(
+                orchestratorState = uiState.orchestratorState,
+                fallbackStatus = uiState.statusMessage,
+                onDismiss = viewModel::clearStatus,
+                onCancel = viewModel::cancelExecution,
+              )
+            }
+
+            // Bottom: Glass Dock of Pinned Favorites + Swipe-up Drawer Pill
+            Column(
+              modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              val quickApps = uiState.quickApps
+              if (cfg.showPinnedDockWidget && quickApps.isNotEmpty()) {
+                Surface(
+                  modifier = Modifier.fillMaxWidth(),
+                  shape = RoundedCornerShape(24.dp),
+                  color = if (cfg.highContrastMode) HighContrastFill else Color(0x1EFFFFFF),
+                  border = BorderStroke(1.dp, surfaceBorder),
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                  ) {
+                    val iconSize = if (cfg.largeTouchTargets) 56.dp else 48.dp
+                    quickApps.forEach { app ->
+                      AppGridItem(
+                        app = app,
+                        iconSize = iconSize,
+                        iconShape = appIconShape,
+                        textOnly = cfg.minimalistTextMode,
+                        labelColor = Color.White,
+                        onClick = {
+                          triggerHaptic()
+                          viewModel.launchApp(app)
+                        },
+                        onLongClick = {
+                          triggerHaptic()
+                          contextMenuApp = app
+                        },
+                        modifier = Modifier.width(if (cfg.largeTouchTargets) 80.dp else 72.dp),
+                      )
+                    }
+                  }
+                }
+              }
+
+              Surface(
+                onClick = {
+                  triggerHaptic()
+                  showDrawer = true
+                },
+                shape = RoundedCornerShape(20.dp),
+                color = surfaceFill,
+                border = BorderStroke(1.dp, surfaceBorder),
+              ) {
+                Row(
+                  modifier = Modifier.padding(
+                    horizontal = if (cfg.largeTouchTargets) 20.dp else 16.dp,
+                    vertical = if (cfg.largeTouchTargets) 11.dp else 8.dp,
+                  ),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = "All Apps",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Text(
+                    text = "All Apps (${uiState.visibleApps.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+      }
+
+      if (showHomeHoldMenu) {
+        HomeLongPressMenuSheet(
+          cfg = cfg,
+          onUpdateCustomization = viewModel::updateCustomization,
+          onOpenTab = { tab ->
+            showHomeHoldMenu = false
+            settingsSheetTab = tab
+          },
+          onOpenWallpaperPicker = {
+            showHomeHoldMenu = false
+            viewModel.openWallpaperPicker()
+          },
+          onDismiss = { showHomeHoldMenu = false },
+        )
+      }
+
+      val awaiting = uiState.orchestratorState as? OrchestratorState.AwaitingConfirmation
+      if (awaiting != null) {
+        AlertDialog(
+          onDismissRequest = viewModel::cancelExecution,
+          title = { Text("Confirm Action (${awaiting.stepIndex + 1}/${awaiting.totalSteps})") },
+          text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text(
+                text = awaiting.pendingStep.summary,
+                style = MaterialTheme.typography.bodyLarge,
+              )
+              awaiting.pendingStep.params.forEach { (k, v) ->
+                if (v.isNotBlank()) {
+                  Text(
+                    text = "$k: $v",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            }
+          },
+          confirmButton = {
+            Button(onClick = viewModel::confirmPendingStep) {
+              Text("Confirm")
+            }
+          },
+          dismissButton = {
+            TextButton(onClick = viewModel::cancelExecution) {
+              Text("Cancel")
+            }
+          },
+        )
+      }
+
+      if (showDrawer) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+          onDismissRequest = { showDrawer = false },
+          sheetState = sheetState,
+          containerColor = DeepBgBottom,
+          contentColor = Color.White,
+        ) {
+          AppDrawerSheet(
+            apps = uiState.visibleApps,
+            pinnedPackages = uiState.pinnedPackages,
+            iconSize = if (cfg.largeTouchTargets) 56.dp else 48.dp,
+            iconShape = appIconShape,
+            query = uiState.drawerQuery,
+            onQueryChange = viewModel::onDrawerQueryChange,
+            onAppClick = { app ->
+              triggerHaptic()
+              showDrawer = false
+              viewModel.launchApp(app)
+            },
+            onAppLongClick = { app ->
+              triggerHaptic()
+              contextMenuApp = app
+            },
+          )
+        }
+      }
+
+      contextMenuApp?.let { targetApp ->
+        val isPinned = targetApp.packageName in uiState.pinnedPackages
+        AlertDialog(
+          onDismissRequest = { contextMenuApp = null },
+          title = { Text(targetApp.label) },
+          text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              TextButton(
+                onClick = {
+                  viewModel.togglePinApp(targetApp)
+                  contextMenuApp = null
+                },
+              ) {
+                Text(if (isPinned) "Unpin from Dock" else "Pin to Dock")
+              }
+              TextButton(
+                onClick = {
+                  viewModel.openAppInfo(targetApp.packageName)
+                  contextMenuApp = null
+                },
+              ) {
+                Text("App Info")
+              }
+              TextButton(
+                onClick = {
+                  viewModel.toggleHideApp(targetApp)
+                  contextMenuApp = null
+                },
+              ) {
+                Text("Hide from Drawer")
+              }
+              TextButton(
+                onClick = {
+                  viewModel.uninstallApp(targetApp.packageName)
+                  contextMenuApp = null
+                },
+              ) {
+                Text("Uninstall", color = MaterialTheme.colorScheme.error)
+              }
+            }
+          },
+          confirmButton = {
+            TextButton(onClick = { contextMenuApp = null }) {
+              Text("Close")
+            }
+          },
+        )
+      }
+
+      settingsSheetTab?.let { tab ->
+        AdiSettingsSheet(
+          uiState = uiState,
+          initialTab = tab,
+          onUpdateCustomization = viewModel::updateCustomization,
+          onKeyDraftChange = viewModel::onGeminiKeyDraftChange,
+          onSaveKey = viewModel::saveGeminiKey,
+          onOpenAccessibility = {
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+          },
+          onOpenOverlay = {
+            val intent = Intent(
+              Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+              Uri.parse("package:${context.packageName}"),
+            )
+            context.startActivity(intent)
+          },
+          onOpenDefaultLauncher = {
+            context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+          },
+          onOpenNotificationAccess = {
+            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+          },
+          onRequestContacts = {
+            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+          },
+          onOpenDisplaySettings = {
+            context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+          },
+          onOpenWallpaperPicker = viewModel::openWallpaperPicker,
+          onUnhideAllApps = viewModel::unhideAllApps,
+          onDismiss = { settingsSheetTab = null },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun AdiAmbientBackground(
+  isAgentActive: Boolean,
+  reduceMotion: Boolean,
+  highContrast: Boolean,
+) {
+  val phase: Float
+  val pulse: Float
+
+  if (reduceMotion) {
+    phase = 0f
+    pulse = 1f
+  } else {
+    val transition = rememberInfiniteTransition(label = "ambient_orbs")
+    val animPhase by transition.animateFloat(
+      initialValue = 0f,
+      targetValue = (2f * PI).toFloat(),
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 16_000, easing = LinearEasing),
+        repeatMode = RepeatMode.Restart,
+      ),
+      label = "orb_phase",
+    )
+    val animPulse by transition.animateFloat(
+      initialValue = 0.85f,
+      targetValue = 1.15f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 4_500, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse,
+      ),
+      label = "orb_pulse",
+    )
+    phase = animPhase
+    pulse = animPulse
+  }
+
+  val activeBoost = if (isAgentActive) 1.35f else 1f
+  val bgBrush = if (highContrast) {
+    Brush.verticalGradient(listOf(Color(0xFF04060B), Color(0xFF070A12)))
+  } else {
+    Brush.verticalGradient(listOf(DeepBgTop, DeepBgBottom))
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(bgBrush)
+      .drawWithCache {
+        val step = 56.dp.toPx()
+        val radius = 1.2.dp.toPx()
+        val dotPath = Path().apply {
+          var y = step / 2f
+          while (y < size.height) {
+            var x = step / 2f
+            while (x < size.width) {
+              addOval(
+                Rect(
+                  left = x - radius,
+                  top = y - radius,
+                  right = x + radius,
+                  bottom = y + radius,
+                ),
+              )
+              x += step
+            }
+            y += step
+          }
+        }
+        onDrawBehind {
+          if (!highContrast) {
+            drawPath(dotPath, color = Color.White.copy(alpha = 0.035f))
+          }
+        }
+      },
+  ) {
+    if (!highContrast) {
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+
+        val orb1Center = Offset(
+          x = w * (0.22f + 0.08f * cos(phase)),
+          y = h * (0.20f + 0.05f * sin(phase)),
+        )
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(
+              AccentBlue.copy(alpha = (0.30f * activeBoost).coerceAtMost(0.5f)),
+              Color.Transparent,
+            ),
+            center = orb1Center,
+            radius = w * 0.65f * pulse,
+          ),
+          radius = w * 0.65f * pulse,
+          center = orb1Center,
+        )
+
+        val orb2Center = Offset(
+          x = w * (0.82f + 0.07f * sin(phase)),
+          y = h * (0.48f + 0.06f * cos(phase)),
+        )
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(
+              AccentViolet.copy(alpha = (0.24f * activeBoost).coerceAtMost(0.45f)),
+              Color.Transparent,
+            ),
+            center = orb2Center,
+            radius = w * 0.62f,
+          ),
+          radius = w * 0.62f,
+          center = orb2Center,
+        )
+
+        val orb3Center = Offset(
+          x = w * (0.48f + 0.06f * cos(phase + 1.2f)),
+          y = h * 0.88f,
+        )
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(
+              AccentCyan.copy(alpha = 0.16f),
+              Color.Transparent,
+            ),
+            center = orb3Center,
+            radius = w * 0.70f,
+          ),
+          radius = w * 0.70f,
+          center = orb3Center,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun AdiHeaderBadge(
+  isAgentActive: Boolean,
+  isReady: Boolean,
+) {
+  val dotColor by animateColorAsState(
+    targetValue = when {
+      isAgentActive -> AccentCyan
+      isReady -> Color(0xFF4ADE80)
+      else -> AccentBlue
+    },
+    label = "status_dot",
+  )
+
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .size(9.dp)
+        .clip(CircleShape)
+        .background(dotColor),
+    )
+    Text(
+      text = if (isAgentActive) "Adi • Working" else "Adi",
+      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+      color = Color.White,
+    )
+  }
+}
+
+@Composable
+private fun GlowingCommandBar(
+  prompt: String,
+  isAgentActive: Boolean,
+  highContrast: Boolean,
+  fontFamily: FontFamily,
+  onPromptChange: (String) -> Unit,
+  onSubmit: () -> Unit,
+  onVoiceClick: () -> Unit,
+) {
+  val borderBrush = Brush.linearGradient(
+    colors = when {
+      highContrast -> listOf(Color.White, Color.White)
+      isAgentActive -> listOf(AccentCyan, AccentViolet, AccentBlue)
+      else -> listOf(
+        AccentBlue.copy(alpha = 0.65f),
+        AccentViolet.copy(alpha = 0.45f),
+        AccentCyan.copy(alpha = 0.65f),
+      )
+    },
+  )
+
+  OutlinedTextField(
+    value = prompt,
+    onValueChange = onPromptChange,
+    modifier = Modifier
+      .fillMaxWidth()
+      .border(width = 1.2.dp, brush = borderBrush, shape = RoundedCornerShape(26.dp)),
+    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = fontFamily, color = Color.White),
+    placeholder = {
+      Text(
+        text = "Ask Adi anything...",
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        color = SubtleText.copy(alpha = 0.85f),
+      )
+    },
+    singleLine = true,
+    shape = RoundedCornerShape(26.dp),
+    colors = OutlinedTextFieldDefaults.colors(
+      focusedTextColor = Color.White,
+      unfocusedTextColor = Color.White,
+      cursorColor = AccentCyan,
+      focusedContainerColor = if (highContrast) HighContrastFill else Color(0x36162038),
+      unfocusedContainerColor = if (highContrast) HighContrastFill else Color(0x28131B2E),
+      focusedBorderColor = Color.Transparent,
+      unfocusedBorderColor = Color.Transparent,
+    ),
+    leadingIcon = {
+      Icon(
+        imageVector = Icons.Default.Search,
+        contentDescription = null,
+        tint = AccentCyan,
+      )
+    },
+    trailingIcon = {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        if (prompt.isNotEmpty()) {
+          IconButton(onClick = { onPromptChange("") }) {
+            Icon(
+              imageVector = Icons.Default.Close,
+              contentDescription = "Clear",
+              tint = SubtleText,
+            )
+          }
+        } else {
+          IconButton(onClick = onVoiceClick) {
+            Icon(
+              imageVector = Icons.Default.Mic,
+              contentDescription = "Voice command",
+              tint = AccentCyan,
+            )
+          }
+        }
+        IconButton(onClick = onSubmit) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.Send,
+            contentDescription = "Run command",
+            tint = AccentBlue,
+          )
+        }
+      }
+    },
+    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+    keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+  )
+}
+
+@Composable
+private fun NotificationPeekCard(
+  notif: NotificationPeek,
+  fill: Color,
+  border: Color,
+  onOpen: () -> Unit,
+  onAiReply: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  Surface(
+    onClick = onOpen,
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(16.dp),
+    color = fill,
+    border = BorderStroke(1.dp, border),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+        Text(
+          text = "${notif.appName} • ${notif.title}",
+          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+          color = AccentCyan,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (notif.text.isNotEmpty()) {
+          Text(
+            text = notif.text,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+      TextButton(onClick = onAiReply) {
+        Text("Reply", color = AccentBlue)
+      }
+      IconButton(onClick = onDismiss) {
+        Icon(
+          imageVector = Icons.Default.Close,
+          contentDescription = "Dismiss notification",
+          tint = SubtleText,
+          modifier = Modifier.size(18.dp),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun GlassChip(
+  label: String,
+  fill: Color,
+  border: Color,
+  onClick: () -> Unit,
+) {
+  AssistChip(
+    onClick = onClick,
+    label = {
+      Text(
+        text = label,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        color = Color.White,
+      )
+    },
+    shape = RoundedCornerShape(16.dp),
+    colors = AssistChipDefaults.assistChipColors(containerColor = fill),
+    border = BorderStroke(1.dp, border),
+  )
+}
+
+@Composable
+private fun OrchestratorStatusBanner(
+  orchestratorState: OrchestratorState,
+  fallbackStatus: String?,
+  onDismiss: () -> Unit,
+  onCancel: () -> Unit,
+) {
+  when (orchestratorState) {
+    is OrchestratorState.Planning -> {
+      Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0x401D2B4A)),
+        border = BorderStroke(1.dp, AccentBlue.copy(alpha = 0.5f)),
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "Adi is planning: \"${orchestratorState.prompt}\"",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White,
+          )
+          LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth(),
+            color = AccentCyan,
+            trackColor = Color(0x33FFFFFF),
+          )
+        }
+      }
+    }
+    is OrchestratorState.Running -> {
+      Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0x401D2B4A)),
+        border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.5f)),
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Step ${orchestratorState.stepIndex + 1}/${orchestratorState.totalSteps}: ${orchestratorState.message}",
+              style = MaterialTheme.typography.bodyMedium,
+              color = Color.White,
+              modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onCancel) {
+              Text("Stop", color = Color(0xFFFF8A80))
+            }
+          }
+          LinearProgressIndicator(
+            progress = { (orchestratorState.stepIndex + 1f) / orchestratorState.totalSteps.coerceAtLeast(1) },
+            modifier = Modifier.fillMaxWidth(),
+            color = AccentCyan,
+            trackColor = Color(0x33FFFFFF),
+          )
+        }
+      }
+    }
+    is OrchestratorState.Completed -> {
+      StatusCard(text = orchestratorState.summary, isError = false, onDismiss = onDismiss)
+    }
+    is OrchestratorState.Error -> {
+      StatusCard(text = orchestratorState.message, isError = true, onDismiss = onDismiss)
+    }
+    OrchestratorState.Idle, is OrchestratorState.AwaitingConfirmation -> {
+      if (fallbackStatus != null) {
+        StatusCard(text = fallbackStatus, isError = false, onDismiss = onDismiss)
+      }
+    }
+  }
+}
+
+@Composable
+private fun StatusCard(
+  text: String,
+  isError: Boolean,
+  onDismiss: () -> Unit,
+) {
+  val containerColor = if (isError) Color(0x557F1D1D) else Color(0x361E293B)
+  val borderColor = if (isError) Color(0x88FCA5A5) else GlassBorder
+
+  Card(
+    modifier = Modifier.fillMaxWidth(),
+    colors = CardDefaults.cardColors(containerColor = containerColor),
+    border = BorderStroke(1.dp, borderColor),
+    shape = RoundedCornerShape(16.dp),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = Color.White,
+        modifier = Modifier.weight(1f),
+      )
+      IconButton(onClick = onDismiss) {
+        Icon(
+          imageVector = Icons.Default.Close,
+          contentDescription = "Dismiss",
+          tint = SubtleText,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun AppDrawerSheet(
+  apps: List<AppInfo>,
+  pinnedPackages: Set<String>,
+  iconSize: Dp,
+  iconShape: Shape,
+  query: String,
+  onQueryChange: (String) -> Unit,
+  onAppClick: (AppInfo) -> Unit,
+  onAppLongClick: (AppInfo) -> Unit,
+) {
+  var selectedCategory by remember { mutableStateOf(AppCategory.ALL) }
+  val gridState = rememberLazyGridState()
+  val scope = rememberCoroutineScope()
+  var activeScrubLetter by remember { mutableStateOf<Char?>(null) }
+
+  val filtered = remember(apps, query, selectedCategory) {
+    val q = query.trim()
+    apps.filter { app ->
+      val catMatch = selectedCategory == AppCategory.ALL || app.category == selectedCategory
+      val queryMatch = q.isEmpty() || app.label.contains(q, ignoreCase = true)
+      catMatch && queryMatch
+    }
+  }
+
+  val letters = remember(filtered) {
+    filtered.mapNotNull { it.label.firstOrNull()?.uppercaseChar() }.distinct()
+  }
+
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(580.dp)
+      .padding(horizontal = 16.dp),
+  ) {
+    // Smart Category Tabs (Smart Launcher style)
+    LazyRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      items(AppCategory.entries) { category ->
+        FilterChip(
+          selected = selectedCategory == category,
+          onClick = { selectedCategory = category },
+          label = { Text(category.title) },
+          colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = AccentBlue.copy(alpha = 0.28f),
+            selectedLabelColor = AccentCyan,
+            labelColor = SubtleText,
+          ),
+        )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Box(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxWidth(),
+    ) {
+      LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Adaptive(minSize = 84.dp),
+        contentPadding = PaddingValues(end = 26.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        items(filtered, key = { it.packageName }) { app ->
+          AppGridItem(
+            app = app,
+            iconSize = iconSize,
+            iconShape = iconShape,
+            labelColor = Color.White,
+            isPinned = app.packageName in pinnedPackages,
+            onClick = { onAppClick(app) },
+            onLongClick = { onAppLongClick(app) },
+          )
+        }
+      }
+
+      // Niagara-inspired A-Z Alphabet Scrubber on right edge
+      if (letters.size > 2) {
+        Column(
+          modifier = Modifier
+            .align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .width(24.dp)
+            .padding(vertical = 8.dp)
+            .pointerInput(letters, filtered) {
+              detectVerticalDragGestures(
+                onDragEnd = { activeScrubLetter = null },
+                onDragCancel = { activeScrubLetter = null },
+              ) { change, _ ->
+                change.consume()
+                val ratio = (change.position.y / size.height.toFloat()).coerceIn(0f, 0.999f)
+                val letter = letters[(ratio * letters.size).toInt().coerceIn(0, letters.lastIndex)]
+                activeScrubLetter = letter
+                val idx = filtered.indexOfFirst {
+                  it.label.firstOrNull()?.uppercaseChar() == letter
+                }
+                if (idx >= 0) {
+                  scope.launch { gridState.scrollToItem(idx) }
+                }
+              }
+            },
+          verticalArrangement = Arrangement.SpaceEvenly,
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          letters.forEach { ch ->
+            Text(
+              text = ch.toString(),
+              style = MaterialTheme.typography.labelSmall,
+              color = if (activeScrubLetter == ch) AccentCyan else SubtleText.copy(alpha = 0.7f),
+              modifier = Modifier.pointerInput(ch, filtered) {
+                detectTapGestures {
+                  val idx = filtered.indexOfFirst {
+                    it.label.firstOrNull()?.uppercaseChar() == ch
+                  }
+                  if (idx >= 0) {
+                    scope.launch { gridState.animateScrollToItem(idx) }
+                  }
+                }
+              },
+            )
+          }
+        }
+      }
+
+      activeScrubLetter?.let { ch ->
+        Surface(
+          modifier = Modifier.align(Alignment.Center),
+          shape = CircleShape,
+          color = AccentBlue.copy(alpha = 0.85f),
+        ) {
+          Text(
+            text = ch.toString(),
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+          )
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    // Bottom-anchored search bar for effortless one-handed reach
+    OutlinedTextField(
+      value = query,
+      onValueChange = onQueryChange,
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(bottom = 16.dp),
+      placeholder = { Text("Search apps (long-press to pin)...", color = SubtleText) },
+      singleLine = true,
+      shape = RoundedCornerShape(16.dp),
+      colors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        cursorColor = AccentCyan,
+        focusedContainerColor = Color(0x36162038),
+        unfocusedContainerColor = Color(0x28131B2E),
+        focusedBorderColor = AccentBlue.copy(alpha = 0.6f),
+        unfocusedBorderColor = GlassBorder,
+      ),
+      leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentCyan) },
+      trailingIcon = {
+        if (query.isNotEmpty()) {
+          IconButton(onClick = { onQueryChange("") }) {
+            Icon(Icons.Default.Close, contentDescription = "Clear", tint = SubtleText)
+          }
+        }
+      },
+    )
+  }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppGridItem(
+  app: AppInfo,
+  onClick: () -> Unit,
+  iconSize: Dp = 48.dp,
+  iconShape: Shape = CircleShape,
+  textOnly: Boolean = false,
+  labelColor: Color = Color.White,
+  onLongClick: (() -> Unit)? = null,
+  isPinned: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val bitmap = app.iconBitmap
+
+  Column(
+    modifier = modifier
+      .clip(RoundedCornerShape(12.dp))
+      .combinedClickable(
+        onClick = onClick,
+        onLongClick = onLongClick,
+      )
+      .padding(vertical = if (textOnly) 10.dp else 6.dp, horizontal = 6.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    if (!textOnly) {
+      Box(contentAlignment = Alignment.TopEnd) {
+        if (bitmap != null) {
+          Image(
+            bitmap = bitmap,
+            contentDescription = app.label,
+            modifier = Modifier
+              .size(iconSize)
+              .clip(iconShape),
+          )
+        } else {
+          Box(
+            modifier = Modifier
+              .size(iconSize)
+              .clip(iconShape)
+              .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = app.label.take(1).uppercase(),
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+          }
+        }
+        if (isPinned) {
+          Box(
+            modifier = Modifier
+              .size(10.dp)
+              .clip(CircleShape)
+              .background(AccentCyan),
+          )
+        }
+      }
+    }
+
+    Text(
+      text = app.label,
+      style = if (textOnly) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall,
+      color = labelColor,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      textAlign = TextAlign.Center,
+    )
+  }
+}
+
+@Composable
+private fun AdiWelcomeScreen(
+  uiState: LauncherUiState,
+  reduceMotion: Boolean,
+  onRequestRuntimePermissions: () -> Unit,
+  onOpenDefaultLauncher: () -> Unit,
+  onOpenAccessibility: () -> Unit,
+  onOpenOverlay: () -> Unit,
+  onOpenNotificationAccess: () -> Unit,
+  onContinue: () -> Unit,
+) {
+  var showPermissionsStep by remember { mutableStateOf(false) }
+
+  Box(modifier = Modifier.fillMaxSize()) {
+    AdiAmbientBackground(
+      isAgentActive = true,
+      reduceMotion = reduceMotion,
+      highContrast = false,
+    )
+
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .safeDrawingPadding()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 24.dp, vertical = 28.dp),
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      if (!showPermissionsStep) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text(
+            text = "Welcome to Adi",
+            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+          )
+          Text(
+            text = "Your clean, agentic AI Android launcher.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = AccentCyan,
+          )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          WelcomeTipCard(
+            title = "Press & Hold Home (2s) for Settings",
+            body = "The home screen stays clean. Press and hold empty space for 2 seconds anytime to add widgets, change icon shapes, set fonts, or open Setup & Guide.",
+          )
+          WelcomeTipCard(
+            title = "AI Command Bar & Voice",
+            body = "Type or tap Mic for instant app launches, calls, alarms, YouTube, Maps, or multi-step Gemini automation.",
+          )
+          WelcomeTipCard(
+            title = "One-Handed Gestures",
+            body = "Swipe up for All Apps (Categories + A–Z Scrubber), swipe down for Notifications, double-tap to Lock, and long-press any app to Pin or Hide.",
+          )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Button(
+            onClick = {
+              showPermissionsStep = true
+              if (!uiState.isVoiceGranted || !uiState.isContactsGranted) {
+                onRequestRuntimePermissions()
+              }
+            },
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text("Grant Permissions & Continue")
+          }
+          OutlinedButton(
+            onClick = onContinue,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text("Skip & Set Up Manually Later", color = Color.White)
+          }
+        }
+      } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "Required Permissions",
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+          )
+          Text(
+            text = "Grant these once so Adi can automate apps, read notifications, and search contacts. You can also set them manually later (hold Home 2s -> Setup & AI).",
+            style = MaterialTheme.typography.bodySmall,
+            color = SubtleText,
+          )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          OnboardingPermissionRow(
+            title = "Voice & Contacts Access",
+            subtitle = "Speech commands and instant contact calling",
+            granted = uiState.isVoiceGranted && uiState.isContactsGranted,
+            onClick = onRequestRuntimePermissions,
+          )
+          OnboardingPermissionRow(
+            title = "Default Home Launcher",
+            subtitle = "Pressing Home opens Adi",
+            granted = uiState.isDefaultLauncher,
+            onClick = onOpenDefaultLauncher,
+          )
+          OnboardingPermissionRow(
+            title = "Accessibility Agent",
+            subtitle = "Cross-app clicks, typing, gestures & screen lock",
+            granted = uiState.isAccessibilityEnabled,
+            onClick = onOpenAccessibility,
+          )
+          OnboardingPermissionRow(
+            title = "Floating Overlay",
+            subtitle = "Live Stop pill while tasks run",
+            granted = uiState.isOverlayGranted,
+            onClick = onOpenOverlay,
+          )
+          OnboardingPermissionRow(
+            title = "Notification Peek Access",
+            subtitle = "Show recent messages on home with AI Reply",
+            granted = uiState.isNotificationAccessGranted,
+            onClick = onOpenNotificationAccess,
+          )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          val nextMissingAction: (() -> Unit)? = when {
+            !uiState.isVoiceGranted || !uiState.isContactsGranted -> onRequestRuntimePermissions
+            !uiState.isDefaultLauncher -> onOpenDefaultLauncher
+            !uiState.isAccessibilityEnabled -> onOpenAccessibility
+            !uiState.isOverlayGranted -> onOpenOverlay
+            !uiState.isNotificationAccessGranted -> onOpenNotificationAccess
+            else -> null
+          }
+          if (nextMissingAction != null) {
+            Button(
+              onClick = nextMissingAction,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text("Grant Next Permission")
+            }
+          }
+          OutlinedButton(
+            onClick = onContinue,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = if (nextMissingAction == null) "Enter Adi Home" else "Finish Later (Manual Setup) -> Enter Home",
+              color = Color.White,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun OnboardingPermissionRow(
+  title: String,
+  subtitle: String,
+  granted: Boolean,
+  onClick: () -> Unit,
+) {
+  Surface(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(14.dp),
+    color = GlassFill,
+    border = BorderStroke(1.dp, if (granted) AccentCyan.copy(alpha = 0.65f) else GlassBorder),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+        Text(
+          text = title,
+          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+          color = Color.White,
+        )
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.bodySmall,
+          color = SubtleText,
+        )
+      }
+      if (granted) {
+        Icon(
+          imageVector = Icons.Default.Check,
+          contentDescription = "Granted",
+          tint = AccentCyan,
+          modifier = Modifier.size(20.dp),
+        )
+      } else {
+        Text(
+          text = "Grant",
+          style = MaterialTheme.typography.labelMedium,
+          color = AccentBlue,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun WelcomeTipCard(
+  title: String,
+  body: String,
+) {
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(16.dp),
+    color = GlassFill,
+    border = BorderStroke(1.dp, GlassBorder),
+  ) {
+    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = AccentCyan,
+      )
+      Text(
+        text = body,
+        style = MaterialTheme.typography.bodySmall,
+        color = Color.White,
+      )
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeLongPressMenuSheet(
+  cfg: LauncherCustomization,
+  onUpdateCustomization: ((LauncherCustomization) -> LauncherCustomization) -> Unit,
+  onOpenTab: (SettingsTab) -> Unit,
+  onOpenWallpaperPicker: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    containerColor = DeepBgBottom,
+    contentColor = Color.White,
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .padding(bottom = 28.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Text(
+        text = "Customize Adi Home",
+        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        color = Color.White,
+      )
+
+      Text(
+        text = "Change Icon Shape",
+        style = MaterialTheme.typography.labelLarge,
+        color = AccentCyan,
+      )
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AdiIconShape.entries.forEach { shape ->
+          FilterChip(
+            selected = cfg.iconShape == shape,
+            onClick = { onUpdateCustomization { it.copy(iconShape = shape) } },
+            label = { Text(shape.label) },
+            colors = FilterChipDefaults.filterChipColors(
+              selectedContainerColor = AccentBlue.copy(alpha = 0.28f),
+              selectedLabelColor = AccentCyan,
+              labelColor = SubtleText,
+            ),
+          )
+        }
+      }
+
+      HomeMenuActionRow("Add / Manage Widgets", "Clock, battery, notifications, dock") {
+        onOpenTab(SettingsTab.WIDGETS)
+      }
+      HomeMenuActionRow("Text & Font", "Font family, text size, bold clock") {
+        onOpenTab(SettingsTab.TEXT_FONT)
+      }
+      HomeMenuActionRow("Accessibility Controls", "High contrast, reduce motion, haptics") {
+        onOpenTab(SettingsTab.ACCESSIBILITY)
+      }
+      HomeMenuActionRow("Setup & AI Settings", "Default home, Accessibility, Gemini key") {
+        onOpenTab(SettingsTab.SETUP)
+      }
+      HomeMenuActionRow("How-To Guide", "Quick tutorial on Adi gestures & AI") {
+        onOpenTab(SettingsTab.TUTORIAL)
+      }
+      HomeMenuActionRow("Change Wallpaper", "Pick system home wallpaper") {
+        onOpenWallpaperPicker()
+      }
+    }
+  }
+}
+
+@Composable
+private fun HomeMenuActionRow(
+  title: String,
+  subtitle: String,
+  onClick: () -> Unit,
+) {
+  Surface(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(14.dp),
+    color = GlassFill,
+    border = BorderStroke(1.dp, GlassBorder),
+  ) {
+    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+        color = Color.White,
+      )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodySmall,
+        color = SubtleText,
+      )
+    }
+  }
+}
