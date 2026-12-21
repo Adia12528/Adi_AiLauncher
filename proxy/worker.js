@@ -22,6 +22,30 @@ const MODEL_ALIASES = {
   "gemini-2.5-pro": "gemini-3.5-flash",
 };
 
+// Lightweight in-memory per-IP rate limiter (30 requests / minute)
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 30;
+const rateBuckets = new Map();
+
+function isRateLimited(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip) || [];
+  const recent = bucket.filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (recent.length >= RATE_LIMIT_MAX) {
+    rateBuckets.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  rateBuckets.set(ip, recent);
+  if (rateBuckets.size > 500) {
+    for (const [k, v] of rateBuckets) {
+      if (v.every((ts) => now - ts >= RATE_WINDOW_MS)) rateBuckets.delete(k);
+    }
+  }
+  return false;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -33,6 +57,10 @@ export default {
 
     if (request.method !== "POST") {
       return jsonResponse({ error: "Method not allowed. Use POST." }, 405);
+    }
+
+    if (isRateLimited(request)) {
+      return jsonResponse({ error: "Rate limit exceeded. Please wait a minute." }, 429);
     }
 
     const url = new URL(request.url);

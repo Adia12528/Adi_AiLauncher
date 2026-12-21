@@ -149,5 +149,18 @@ class LocalIntentRouterTest {
     val midnight = router.route("set 12 am alarm", sampleApps)
     assertTrue(midnight is LocalRouteResult.SetAlarm)
     assertEquals(0, (midnight as LocalRouteResult.SetAlarm).hour)
+
+    // Smart Routines
+    val night = router.route("good night", sampleApps)
+    assertTrue(night is LocalRouteResult.RunRoutine)
+    assertEquals("good_night", (night as LocalRouteResult.RunRoutine).name)
+
+    val work = router.route("work mode", sampleApps)
+    assertTrue(work is LocalRouteResult.RunRoutine)
+    assertEquals("work_mode", (work as LocalRouteResult.RunRoutine).name)
+
+    val morning = router.route("normal mode", sampleApps)
+    assertTrue(morning is LocalRouteResult.RunRoutine)
+    assertEquals("normal_mode", (morning as LocalRouteResult.RunRoutine).name)
   }
 }

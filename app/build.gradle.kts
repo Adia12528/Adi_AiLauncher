@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+}
+
+val signingPropsFile = rootProject.file("signing.properties")
+val signingProps = Properties().apply {
+  if (signingPropsFile.exists()) {
+    signingPropsFile.inputStream().use { load(it) }
+  }
 }
 
 android {
@@ -11,8 +20,19 @@ android {
     applicationId = "com.aioperatingsys.adi"
     minSdk = 31
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = 3
+    versionName = "1.2.0"
+  }
+
+  signingConfigs {
+    if (signingPropsFile.exists()) {
+      create("release") {
+        storeFile = file(signingProps.getProperty("storeFile"))
+        storePassword = signingProps.getProperty("storePassword")
+        keyAlias = signingProps.getProperty("keyAlias")
+        keyPassword = signingProps.getProperty("keyPassword")
+      }
+    }
   }
 
   buildTypes {
@@ -20,6 +40,9 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (signingPropsFile.exists()) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
   compileOptions {

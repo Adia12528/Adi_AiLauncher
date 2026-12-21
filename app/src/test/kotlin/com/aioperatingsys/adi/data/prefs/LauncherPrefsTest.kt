@@ -35,6 +35,7 @@ class LauncherPrefsTest {
     assertEquals(25, cfg.batterySaverThreshold)
     assertFalse(cfg.focusModeEnabled)
     assertFalse(cfg.voiceWakeEnabled)
+    assertFalse(cfg.voiceRepliesEnabled)
     assertEquals(AdiIconShape.CIRCLE, cfg.iconShape)
     assertFalse(cfg.welcomeSeen)
   }

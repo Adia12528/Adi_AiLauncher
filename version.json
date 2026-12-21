@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.0-debug.apk",
-  "changelog": "Zero-Key Managed AI (gemini-3.5-flash-lite), dedicated Adi Settings app, Smart Voice Wake-Up ('Adi'), AI Error Guard & developer reporting, and battery optimizations."
+  "versionCode": 3,
+  "versionName": "1.2.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.2.0.apk",
+  "changelog": "Signed ~2.6 MB release build! Adi Settings now visible in All Apps, Spoken AI Replies (TTS), Smart Routines (Good Night / Work Mode / Normal), Settings JSON Backup Export, and Cloudflare Worker rate limiting."
 }

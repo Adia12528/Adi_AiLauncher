@@ -469,6 +469,12 @@ private fun AdiSettingsAppScreen(
                 },
               )
               SettingsToggle(
+                title = "Spoken AI Replies (TTS)",
+                subtitle = "Speak confirmations & routine responses aloud",
+                checked = cfg.voiceRepliesEnabled,
+                onCheckedChange = { v -> updateCfg { it.copy(voiceRepliesEnabled = v) } },
+              )
+              SettingsToggle(
                 title = "Focus Mode",
                 subtitle = "Silence notification peeks & dim distraction apps",
                 checked = cfg.focusModeEnabled,
@@ -492,6 +498,43 @@ private fun AdiSettingsAppScreen(
                   }) {
                     Text("Clear Notes")
                   }
+                }
+              }
+              Text(
+                text = "Smart Routines (1-Tap or Voice)",
+                style = MaterialTheme.typography.labelLarge,
+                color = Color(0xFF5EEAD4),
+              )
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                  FilterChip(
+                    selected = cfg.focusModeEnabled && cfg.ultraLowPowerMode,
+                    onClick = {
+                      updateCfg { it.copy(focusModeEnabled = true, ultraLowPowerMode = true) }
+                      Toast.makeText(context, "Good Night routine enabled", Toast.LENGTH_SHORT).show()
+                    },
+                    label = { Text("Good Night") },
+                  )
+                }
+                item {
+                  FilterChip(
+                    selected = cfg.focusModeEnabled && !cfg.ultraLowPowerMode,
+                    onClick = {
+                      updateCfg { it.copy(focusModeEnabled = true, ultraLowPowerMode = false) }
+                      Toast.makeText(context, "Work Mode enabled", Toast.LENGTH_SHORT).show()
+                    },
+                    label = { Text("Work Mode") },
+                  )
+                }
+                item {
+                  FilterChip(
+                    selected = !cfg.focusModeEnabled && !cfg.ultraLowPowerMode,
+                    onClick = {
+                      updateCfg { it.copy(focusModeEnabled = false, ultraLowPowerMode = false) }
+                      Toast.makeText(context, "Normal Mode restored", Toast.LENGTH_SHORT).show()
+                    },
+                    label = { Text("Normal Mode") },
+                  )
                 }
               }
               Text(
@@ -905,6 +948,35 @@ private fun AdiSettingsAppScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFB7C4E0),
               )
+              OutlinedButton(
+                onClick = {
+                  val backupJson = org.json.JSONObject().apply {
+                    put("aiMode", cfg.aiMode.name)
+                    put("geminiModel", cfg.geminiModel.name)
+                    put("fontStyle", cfg.fontStyle.name)
+                    put("textScale", cfg.textScale.name)
+                    put("iconShape", cfg.iconShape.name)
+                    put("clock24Hour", cfg.clock24Hour)
+                    put("boldClock", cfg.boldClock)
+                    put("ultraLowPowerMode", cfg.ultraLowPowerMode)
+                    put("focusModeEnabled", cfg.focusModeEnabled)
+                    put("voiceWakeEnabled", cfg.voiceWakeEnabled)
+                    put("voiceRepliesEnabled", cfg.voiceRepliesEnabled)
+                    put("doubleTapToLock", cfg.doubleTapToLock)
+                    put("swipeDownNotifications", cfg.swipeDownNotifications)
+                    put("minimalistTextMode", cfg.minimalistTextMode)
+                  }.toString(2)
+                  val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Adi Launcher Backup (v$currentVersionName)")
+                    putExtra(Intent.EXTRA_TEXT, backupJson)
+                  }
+                  runCatching { context.startActivity(Intent.createChooser(share, "Export Adi Settings Backup")) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text("Export Settings Backup (JSON)")
+              }
               OutlinedButton(
                 onClick = {
                   prefs.edit().remove("recent_prompts").apply()

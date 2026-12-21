@@ -24,6 +24,7 @@ import com.aioperatingsys.adi.agent.orchestrator.OrchestratorState
 import com.aioperatingsys.adi.ai.cloud.GeminiClient
 import com.aioperatingsys.adi.ai.local.LocalIntentRouter
 import com.aioperatingsys.adi.ai.local.LocalRouteResult
+import com.aioperatingsys.adi.ai.voice.AdiTtsManager
 import com.aioperatingsys.adi.data.apps.AppInfo
 import com.aioperatingsys.adi.data.apps.AppRepository
 import com.aioperatingsys.adi.data.contacts.ContactInfo
@@ -97,6 +98,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   private val localRouter = LocalIntentRouter()
   private val intentExecutor = IntentExecutor(application, appRepository)
   private val orchestrator = AgentOrchestrator(application, GeminiClient(), intentExecutor)
+  private val ttsManager = AdiTtsManager(application)
   private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
   private val prefsStore = LauncherPrefsStore(prefs)
   private val secureKeyStore = SecureKeyStore(prefs)
@@ -249,6 +251,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
   override fun onCleared() {
     super.onCleared()
+    ttsManager.shutdown()
     runCatching { getApplication<Application>().unregisterReceiver(packageReceiver) }
   }
 
@@ -465,7 +468,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   fun launchApp(app: AppInfo) {
-    val launched = appRepository.launchApp(app.packageName)
+    val launched = appRepository.launchApp(app.packageName, app.activityName)
     if (launched) {
       incrementTodayLaunchCount()
     }
@@ -517,7 +520,32 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
       }
       is LocalRouteResult.ToggleBatterySaver -> {
         updateCustomization { it.copy(ultraLowPowerMode = result.enabled) }
-        _statusMessage.value = if (result.enabled) "Ultra-Low Power Mode enabled" else "Normal power restored"
+        val msg = if (result.enabled) "Ultra-Low Power Mode enabled" else "Normal power restored"
+        _statusMessage.value = msg
+        maybeSpeak(msg)
+        _prompt.value = ""
+      }
+      is LocalRouteResult.RunRoutine -> {
+        when (result.name) {
+          "good_night" -> {
+            updateCustomization { it.copy(focusModeEnabled = true, ultraLowPowerMode = true) }
+            val msg = "Good night routine: Focus & OLED Eco mode on."
+            _statusMessage.value = msg
+            maybeSpeak(msg)
+          }
+          "work_mode" -> {
+            updateCustomization { it.copy(focusModeEnabled = true) }
+            val msg = "Work mode: Focus enabled."
+            _statusMessage.value = msg
+            maybeSpeak(msg)
+          }
+          else -> {
+            updateCustomization { it.copy(focusModeEnabled = false, ultraLowPowerMode = false) }
+            val msg = "Normal mode restored."
+            _statusMessage.value = msg
+            maybeSpeak(msg)
+          }
+        }
         _prompt.value = ""
       }
       LocalRouteResult.OpenAdiSettings -> {
@@ -553,6 +581,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
           )
         }
       }
+    }
+  }
+
+  private fun maybeSpeak(text: String) {
+    if (_customization.value.voiceRepliesEnabled) {
+      ttsManager.speak(text)
     }
   }
 

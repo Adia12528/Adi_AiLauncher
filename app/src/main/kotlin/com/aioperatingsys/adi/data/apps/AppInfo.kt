@@ -24,6 +24,7 @@ data class AppInfo(
   val packageName: String,
   val iconBitmap: ImageBitmap? = null,
   val category: AppCategory = AppCategory.TOOLS,
+  val activityName: String? = null,
 )
 
 class AppRepository(private val context: Context) {
@@ -44,29 +45,42 @@ class AppRepository(private val context: Context) {
     resolveInfos
       .asSequence()
       .mapNotNull { info ->
-        val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
-        if (pkg == selfPackage) return@mapNotNull null
+        val actInfo = info.activityInfo ?: return@mapNotNull null
+        val pkg = actInfo.packageName ?: return@mapNotNull null
+        val cls = actInfo.name
+        // Hide the launcher root itself, but KEEP Adi Settings visible inside All Apps!
+        if (pkg == selfPackage && !cls.endsWith("AdiSettingsActivity")) return@mapNotNull null
         val label = info.loadLabel(pm).toString().trim()
         if (label.isEmpty()) return@mapNotNull null
         val iconBitmap = runCatching {
           info.loadIcon(pm).toBitmap(width = 128, height = 128).asImageBitmap()
         }.getOrNull()
-        val appInfo = info.activityInfo?.applicationInfo
+        val appInfo = actInfo.applicationInfo
         AppInfo(
           label = label,
           packageName = pkg,
           iconBitmap = iconBitmap,
-          category = classifyApp(pkg, label, appInfo),
+          category = if (pkg == selfPackage) AppCategory.TOOLS else classifyApp(pkg, label, appInfo),
+          activityName = if (pkg == selfPackage) cls else null,
         )
       }
-      .distinctBy { it.packageName }
+      .distinctBy { if (it.activityName != null) "${it.packageName}/${it.activityName}" else it.packageName }
       .sortedBy { it.label.lowercase() }
       .toList()
   }
 
-  fun launchApp(packageName: String): Boolean {
-    val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  fun launchApp(packageName: String, activityName: String? = null): Boolean {
+    val intent = if (!activityName.isNullOrBlank()) {
+      Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+        setClassName(packageName, activityName)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    } else {
+      context.packageManager.getLaunchIntentForPackage(packageName)?.apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    } ?: return false
     return runCatching {
       context.startActivity(intent)
       true

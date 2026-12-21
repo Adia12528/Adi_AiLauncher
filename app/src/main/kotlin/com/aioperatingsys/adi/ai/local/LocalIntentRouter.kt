@@ -17,6 +17,7 @@ sealed interface LocalRouteResult {
   data class QuickCalc(val expression: String, val result: String) : LocalRouteResult
   data class ToggleFocusMode(val enabled: Boolean) : LocalRouteResult
   data class ToggleBatterySaver(val enabled: Boolean) : LocalRouteResult
+  data class RunRoutine(val name: String) : LocalRouteResult
   data object OpenAdiSettings : LocalRouteResult
   data class EscalateToCloud(val prompt: String) : LocalRouteResult
 }
@@ -92,6 +93,12 @@ class LocalIntentRouter {
         return LocalRouteResult.ToggleBatterySaver(true)
       "disable battery saver", "normal power", "stop battery saver" ->
         return LocalRouteResult.ToggleBatterySaver(false)
+      "good night", "sleep mode", "bedtime" ->
+        return LocalRouteResult.RunRoutine("good_night")
+      "work mode", "study mode", "deep work" ->
+        return LocalRouteResult.RunRoutine("work_mode")
+      "normal mode", "morning", "good morning" ->
+        return LocalRouteResult.RunRoutine("normal_mode")
       "adi settings", "launcher settings", "open adi settings" ->
         return LocalRouteResult.OpenAdiSettings
     }
