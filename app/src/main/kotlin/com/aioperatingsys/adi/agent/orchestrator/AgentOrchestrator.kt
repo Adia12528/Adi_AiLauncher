@@ -33,7 +33,7 @@ class AgentOrchestrator(
   private var activeProxyUrl: String = ""
   private var activeProxyToken: String = ""
   private var useManagedProxy: Boolean = false
-  private var activeModelId: String = "gemini-2.5-flash"
+  private var activeModelId: String = "gemini-3.5-flash-lite"
   private var originalPrompt: String = ""
   private var activeConfirmAll: Boolean = false
   private var replanRound: Int = 0
@@ -50,7 +50,7 @@ class AgentOrchestrator(
     prompt: String,
     installedApps: List<AppInfo>,
     confirmAllActions: Boolean = false,
-    modelId: String = "gemini-2.5-flash",
+    modelId: String = "gemini-3.5-flash-lite",
     proxyUrl: String = "",
     proxyToken: String = "",
     useProxy: Boolean = false,

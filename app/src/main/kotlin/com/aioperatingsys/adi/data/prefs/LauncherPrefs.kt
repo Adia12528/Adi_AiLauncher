@@ -17,8 +17,8 @@ enum class AdiTextScale(val label: String, val multiplier: Float) {
 }
 
 enum class AdiGeminiModel(val label: String, val modelId: String) {
-  FLASH("Gemini 2.5 Flash (Fast)", "gemini-2.5-flash"),
-  PRO("Gemini 2.5 Pro (Smart)", "gemini-2.5-pro"),
+  FLASH("Gemini 3.5 Flash Lite (Fast)", "gemini-3.5-flash-lite"),
+  PRO("Gemini 3.5 Flash (Smart)", "gemini-3.5-flash"),
 }
 
 enum class AdiAiMode(val label: String, val subtitle: String) {

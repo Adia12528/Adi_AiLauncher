@@ -11,7 +11,16 @@
  *   npx wrangler deploy
  */
 
-const ALLOWED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro"]);
+const ALLOWED_MODELS = new Set([
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash",
+  "gemini-2.5-pro",
+]);
+const MODEL_ALIASES = {
+  "gemini-2.5-flash": "gemini-3.5-flash-lite",
+  "gemini-2.5-pro": "gemini-3.5-flash",
+};
 
 export default {
   async fetch(request, env) {
@@ -50,8 +59,9 @@ export default {
       return jsonResponse({ error: "Missing prompt." }, 400);
     }
 
-    const requestedModel = String(body.model || "gemini-2.5-flash");
-    const model = ALLOWED_MODELS.has(requestedModel) ? requestedModel : "gemini-2.5-flash";
+    const requestedModel = String(body.model || "gemini-3.5-flash-lite");
+    const safeModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : "gemini-3.5-flash-lite";
+    const model = MODEL_ALIASES[safeModel] || safeModel;
     const clientTime = body.clientTime || new Date().toISOString();
     const installedApps = Array.isArray(body.installedApps) ? body.installedApps.slice(0, 80) : [];
     const appListPreview = installedApps
@@ -67,7 +77,27 @@ export default {
       "You are Adi, an agentic Android launcher assistant.",
       `Current device local date/time: ${clientTime}`,
       "Convert the user's request into a JSON plan of executable Android actions.",
-      "Supported actions: OPEN_APP, SET_ALARM, SET_TIMER, SET_DND, SET_BRIGHTNESS, SEARCH_YOUTUBE, WEB_SEARCH, NAVIGATE_MAPS, DIAL_NUMBER, CREATE_CALENDAR_EVENT, SEND_WHATSAPP (requiresConfirmation=true), OPEN_SETTINGS, UI_CLICK, UI_INPUT, UI_TAP_COORDS, UI_SCROLL, UI_BACK, UI_WAIT, OBSERVE_SCREEN, SPEAK_RESPONSE.",
+      "Supported actions and their exact params:",
+      '- OPEN_APP: {"app": "<app label or packageName>"}',
+      '- SET_ALARM: {"hour": "0-23", "minute": "0-59", "message": "<optional label>"}',
+      '- SET_TIMER: {"seconds": "<integer>", "message": "<optional label>"}',
+      '- SET_DND: {"enabled": "true|false"}',
+      '- SET_BRIGHTNESS: {"percent": "5-100"}',
+      '- SEARCH_YOUTUBE: {"query": "<search query>"}',
+      '- WEB_SEARCH: {"query": "<web search query>"}',
+      '- NAVIGATE_MAPS: {"destination": "<place or address>"}',
+      '- DIAL_NUMBER: {"phone": "<phone number>"}',
+      '- CREATE_CALENDAR_EVENT: {"title": "<event title>", "description": "<optional>", "startTimeMillis": "<optional epoch ms>"}',
+      '- SEND_WHATSAPP: {"recipient": "<name or phone>", "message": "<text>"} (MUST set requiresConfirmation=true)',
+      '- OPEN_SETTINGS: {"setting": "wifi|bluetooth|display|sound|battery|general"}',
+      '- UI_CLICK: {"target": "<visible button/item text, description, or viewId>"}',
+      '- UI_INPUT: {"target": "<optional field hint/id>", "text": "<text to type>"}',
+      '- UI_TAP_COORDS: {"x": "<pixel x>", "y": "<pixel y>"}',
+      '- UI_SCROLL: {"direction": "down|up"}',
+      "- UI_BACK: {}",
+      '- UI_WAIT: {"ms": "<milliseconds, e.g. 1000>"}',
+      "- OBSERVE_SCREEN: {}",
+      '- SPEAK_RESPONSE: {"text": "<short answer or screen summary to user>"}',
       screenDimensions,
       `Installed apps on device: ${appListPreview}`,
       'Return ONLY valid JSON: { "thought": "...", "steps": [ { "action": "...", "summary": "...", "requiresConfirmation": false, "params": {} } ] }',

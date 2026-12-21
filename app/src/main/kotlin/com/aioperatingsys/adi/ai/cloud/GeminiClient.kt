@@ -28,7 +28,7 @@ class GeminiClient {
     installedApps: List<AppInfo>,
     currentScreenUiTree: String? = null,
     screenshotBitmap: Bitmap? = null,
-    modelId: String = "gemini-2.5-flash",
+    modelId: String = "gemini-3.5-flash-lite",
   ): Result<AgentPlan> = withContext(Dispatchers.IO) {
     runCatching {
       val appListPreview = installedApps
@@ -179,7 +179,7 @@ class GeminiClient {
     installedApps: List<AppInfo>,
     currentScreenUiTree: String? = null,
     screenshotBitmap: Bitmap? = null,
-    modelId: String = "gemini-2.5-flash",
+    modelId: String = "gemini-3.5-flash-lite",
     proxyAuthToken: String = "",
   ): Result<AgentPlan> = withContext(Dispatchers.IO) {
     runCatching {
