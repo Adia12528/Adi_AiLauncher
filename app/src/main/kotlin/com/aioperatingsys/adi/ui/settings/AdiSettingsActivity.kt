@@ -52,9 +52,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +80,9 @@ import com.aioperatingsys.adi.data.prefs.AdiTextScale
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
 import com.aioperatingsys.adi.data.prefs.LauncherPrefsStore
 import com.aioperatingsys.adi.data.prefs.SecureKeyStore
+import com.aioperatingsys.adi.diagnostics.AdiErrorGuard
 import com.aioperatingsys.adi.ui.main.MainScreenViewModel
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
@@ -128,6 +132,8 @@ private fun AdiSettingsAppScreen(
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
+  val scope = rememberCoroutineScope()
+  val errorRecords by AdiErrorGuard.records.collectAsState()
 
   var cfg by remember { mutableStateOf(prefsStore.load()) }
   var searchQuery by remember { mutableStateOf("") }
@@ -244,7 +250,7 @@ private fun AdiSettingsAppScreen(
 
       Spacer(modifier = Modifier.height(8.dp))
 
-      val quickFilters = listOf("All" to "", "AI" to "ai", "Battery" to "battery", "Voice" to "voice", "Widgets" to "widget", "Permissions" to "permission")
+      val quickFilters = listOf("All" to "", "AI" to "ai", "Battery" to "battery", "Voice" to "voice", "Widgets" to "widget", "Errors" to "error", "Permissions" to "permission")
       LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(quickFilters) { (label, queryVal) ->
           FilterChip(
@@ -663,7 +669,102 @@ private fun AdiSettingsAppScreen(
           }
         }
 
-        // 8. Maintenance & About
+        // 8. AI Error Guard & Developer Reports
+        if (matches("error", "crash", "bug", "fix", "report", "diagnostic", "developer", "log")) {
+          item {
+            SettingsCard("AI Error Guard & Developer Reports") {
+              Text(
+                text = "Adi automatically catches crashes & failures, applies safe self-healing, asks AI for a plain-English diagnosis, and sends redacted error reports (never API keys) to the developer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB7C4E0),
+              )
+              if (errorRecords.isEmpty()) {
+                Text(
+                  text = "No errors recorded. Adi is running cleanly.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = Color(0xFF5EEAD4),
+                )
+              } else {
+                errorRecords.take(5).forEach { rec ->
+                  Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0x28FF5252),
+                    border = BorderStroke(1.dp, Color(0x44FF5252)),
+                  ) {
+                    Column(
+                      modifier = Modifier.padding(12.dp),
+                      verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                      Text(
+                        text = "${if (rec.isFatal) "CRASH" else "ERROR"} • ${rec.source}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFFFF8A80),
+                      )
+                      Text(
+                        text = rec.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
+                      )
+                      rec.autoFixApplied?.let { fix ->
+                        Text(
+                          text = "Auto-fix: $fix",
+                          style = MaterialTheme.typography.bodySmall,
+                          color = Color(0xFF5EEAD4),
+                        )
+                      }
+                      rec.aiDiagnosis?.let { diag ->
+                        Text(
+                          text = "AI Diagnosis: $diag",
+                          style = MaterialTheme.typography.bodySmall,
+                          color = Color(0xFF7C9EFF),
+                        )
+                      }
+                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                          onClick = {
+                            scope.launch {
+                              val res = AdiErrorGuard.requestAiFix(rec.id)
+                              Toast.makeText(
+                                context,
+                                res.getOrElse { "Send failed: ${it.message}" },
+                                Toast.LENGTH_LONG,
+                              ).show()
+                            }
+                          },
+                        ) {
+                          Text(if (rec.sentToDeveloper) "Re-Diagnose" else "Auto-Fix & Send")
+                        }
+                        TextButton(
+                          onClick = {
+                            runCatching {
+                              context.startActivity(
+                                Intent.createChooser(
+                                  AdiErrorGuard.shareReportIntent(rec),
+                                  "Share Error Report",
+                                ),
+                              )
+                            }
+                          },
+                        ) {
+                          Text("Share")
+                        }
+                      }
+                    }
+                  }
+                }
+                OutlinedButton(
+                  onClick = { AdiErrorGuard.clearAll() },
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Text("Clear Error Logs")
+                }
+              }
+            }
+          }
+        }
+
+        // 9. Maintenance & About
         if (matches("reset", "onboarding", "guide", "clear", "recent", "about", "privacy")) {
           item {
             SettingsCard("Data & Onboarding") {

@@ -35,6 +35,11 @@ export default {
       return jsonResponse({ error: "Method not allowed. Use POST." }, 405);
     }
 
+    const url = new URL(request.url);
+    if (url.pathname === "/report-error") {
+      return handleErrorReport(request, env);
+    }
+
     // Optional token protection: set PROXY_AUTH_TOKEN as a Wrangler secret if desired.
     if (env.PROXY_AUTH_TOKEN) {
       const auth = request.headers.get("Authorization") || "";
@@ -166,4 +171,89 @@ function jsonResponse(data, status = 200) {
       ...corsHeaders(),
     },
   });
+}
+
+async function handleErrorReport(request, env) {
+  let report;
+  try {
+    report = await request.json();
+  } catch {
+    return jsonResponse({ error: "Invalid error report JSON." }, 400);
+  }
+
+  const sanitized = {
+    id: String(report.id || ""),
+    timestamp: String(report.timestamp || new Date().toISOString()),
+    source: String(report.source || "unknown").slice(0, 120),
+    message: redactSecrets(String(report.message || "")).slice(0, 500),
+    stackTrace: redactSecrets(String(report.stackTrace || "")).slice(0, 1800),
+    isFatal: Boolean(report.isFatal),
+    autoFixApplied: String(report.autoFixApplied || "").slice(0, 240),
+    device: String(report.device || "").slice(0, 120),
+    androidVersion: String(report.androidVersion || "").slice(0, 80),
+  };
+
+  // Visible in Cloudflare Dashboard -> Workers -> Logs and `npx wrangler tail`
+  console.error("[ADI_ERROR_REPORT]", JSON.stringify(sanitized));
+
+  // Optional webhook forwarding (set ERROR_WEBHOOK_URL secret in Cloudflare to receive alerts)
+  if (env.ERROR_WEBHOOK_URL) {
+    try {
+      await fetch(env.ERROR_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: `**Adi Error (${sanitized.isFatal ? "CRASH" : "NON-FATAL"})**\nSource: \`${sanitized.source}\`\nDevice: ${sanitized.device} (${sanitized.androidVersion})\nError: \`${sanitized.message}\``,
+        }),
+      });
+    } catch (err) {
+      console.error("[ADI_WEBHOOK_FAILED]", String(err));
+    }
+  }
+
+  // Ask Gemini for a concise user-facing diagnosis & fix suggestion
+  let aiDiagnosis = "";
+  if (env.GEMINI_API_KEY) {
+    try {
+      const diagRes = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": env.GEMINI_API_KEY,
+          },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: `Diagnose this Android launcher error in 1-2 short plain-English sentences and suggest the best fix for the user:\nSource: ${sanitized.source}\nMessage: ${sanitized.message}\nStack: ${sanitized.stackTrace.slice(0, 600)}`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: { temperature: 0.2 },
+          }),
+        },
+      );
+      if (diagRes.ok) {
+        const diagJson = await diagRes.json();
+        aiDiagnosis =
+          diagJson?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+      }
+    } catch (err) {
+      console.error("[ADI_DIAGNOSIS_FAILED]", String(err));
+    }
+  }
+
+  return jsonResponse({ ok: true, aiDiagnosis }, 200);
+}
+
+function redactSecrets(text) {
+  return text
+    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED]")
+    .replace(/AQ\.[0-9A-Za-z\-_]{20,}/g, "[REDACTED]")
+    .replace(/Bearer\s+[0-9A-Za-z\-_.]{12,}/gi, "Bearer [REDACTED]");
 }

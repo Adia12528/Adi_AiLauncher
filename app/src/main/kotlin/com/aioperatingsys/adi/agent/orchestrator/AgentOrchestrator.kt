@@ -6,6 +6,7 @@ import com.aioperatingsys.adi.agent.intent.ActionExecutionResult
 import com.aioperatingsys.adi.agent.intent.IntentExecutor
 import com.aioperatingsys.adi.ai.cloud.GeminiClient
 import com.aioperatingsys.adi.data.apps.AppInfo
+import com.aioperatingsys.adi.diagnostics.AdiErrorGuard
 import com.aioperatingsys.adi.ui.overlay.AdiOverlayService
 import com.aioperatingsys.adi.ui.overlay.OverlayController
 import kotlinx.coroutines.delay
@@ -124,7 +125,15 @@ class AgentOrchestrator(
       },
       onFailure = { error ->
         AdiOverlayService.hide(context)
-        _state.value = OrchestratorState.Error(error.message ?: "Planning failed")
+        val msg = error.message ?: "Planning failed"
+        AdiErrorGuard.reportError(
+          source = "AgentOrchestrator.planAndExecute",
+          message = msg,
+          throwable = error,
+          autoHeal = true,
+          sendToDev = true,
+        )
+        _state.value = OrchestratorState.Error(msg)
       },
     )
   }
@@ -225,7 +234,14 @@ class AgentOrchestrator(
         false
       }
       is ActionExecutionResult.Failure -> {
-        _state.value = OrchestratorState.Error("${step.summary}: ${result.message}")
+        val msg = "${step.summary}: ${result.message}"
+        AdiErrorGuard.reportError(
+          source = "AgentOrchestrator.${step.action}",
+          message = msg,
+          autoHeal = true,
+          sendToDev = true,
+        )
+        _state.value = OrchestratorState.Error(msg)
         false
       }
     }
