@@ -144,6 +144,7 @@ private fun AdiSettingsAppScreen(
   var updateStatus by remember { mutableStateOf<UpdateCheckResult?>(null) }
   var isCheckingUpdate by remember { mutableStateOf(false) }
   var downloadProgress by remember { mutableStateOf<Float?>(null) }
+  var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
   val currentVersionName = remember { AdiUpdater.getCurrentVersionName(context) }
   val currentVersionCode = remember { AdiUpdater.getCurrentVersionCode(context) }
 
@@ -978,9 +979,21 @@ private fun AdiSettingsAppScreen(
                           color = Color(0xFFB7C4E0),
                         )
                       }
+                      val readyApk = downloadedApk?.takeIf { it.exists() && it.length() > 50_000L }
                       Button(
                         onClick = {
                           if (downloadProgress != null) return@Button
+                          if (readyApk != null) {
+                            AdiUpdater.launchInstaller(context, readyApk).onFailure { err ->
+                              val msg = if (err.message == "NEEDS_PERMISSION") {
+                                "Enable 'Install unknown apps' for Adi, then tap Install again."
+                              } else {
+                                "Install failed: ${err.message}"
+                              }
+                              Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                            return@Button
+                          }
                           downloadProgress = 0f
                           scope.launch {
                             val result = AdiUpdater.downloadApk(
@@ -991,13 +1004,14 @@ private fun AdiSettingsAppScreen(
                             downloadProgress = null
                             result.fold(
                               onSuccess = { apk ->
-                                val launched = AdiUpdater.launchInstaller(context, apk)
-                                if (!launched) {
-                                  Toast.makeText(
-                                    context,
-                                    "Allow 'Install unknown apps' for Adi, then tap Download & Install again.",
-                                    Toast.LENGTH_LONG,
-                                  ).show()
+                                downloadedApk = apk
+                                AdiUpdater.launchInstaller(context, apk).onFailure { err ->
+                                  val msg = if (err.message == "NEEDS_PERMISSION") {
+                                    "Allow 'Install unknown apps' for Adi, then tap Install Downloaded Update."
+                                  } else {
+                                    "Could not launch installer: ${err.message}"
+                                  }
+                                  Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
                               },
                               onFailure = { err ->
@@ -1012,7 +1026,13 @@ private fun AdiSettingsAppScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                       ) {
-                        Text(if (downloadProgress != null) "Downloading…" else "Download & Install Update")
+                        Text(
+                          when {
+                            downloadProgress != null -> "Downloading…"
+                            readyApk != null -> "Install Downloaded Update"
+                            else -> "Download & Install Update"
+                          },
+                        )
                       }
                     }
                   }

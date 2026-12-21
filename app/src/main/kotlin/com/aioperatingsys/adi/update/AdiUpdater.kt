@@ -152,14 +152,18 @@ object AdiUpdater {
     }
   }
 
-  fun launchInstaller(context: Context, apkFile: File): Boolean {
+  fun launchInstaller(context: Context, apkFile: File): Result<Unit> = runCatching {
+    require(apkFile.exists() && apkFile.length() > 50_000L) {
+      "Downloaded update file is missing or incomplete. Please download again."
+    }
+
     if (!context.packageManager.canRequestPackageInstalls()) {
       val permIntent = Intent(
         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
         Uri.parse("package:${context.packageName}"),
       ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-      runCatching { context.startActivity(permIntent) }
-      return false
+      context.startActivity(permIntent)
+      error("NEEDS_PERMISSION")
     }
 
     val apkUri = FileProvider.getUriForFile(
@@ -169,18 +173,12 @@ object AdiUpdater {
     )
     val installIntent = Intent(Intent.ACTION_VIEW).apply {
       setDataAndType(apkUri, "application/vnd.android.package-archive")
+      clipData = android.content.ClipData.newRawUri("adi-update", apkUri)
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
-    val resolved = context.packageManager.queryIntentActivities(
-      installIntent,
-      PackageManager.MATCH_DEFAULT_ONLY,
-    )
-    return if (resolved.isNotEmpty()) {
-      context.startActivity(installIntent)
-      true
-    } else {
-      false
-    }
+    // Do NOT gate on queryIntentActivities (Android 11+ package visibility can hide the system installer)
+    context.startActivity(installIntent)
   }
 }
