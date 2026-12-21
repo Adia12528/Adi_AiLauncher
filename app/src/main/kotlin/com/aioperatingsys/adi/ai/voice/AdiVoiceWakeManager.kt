@@ -40,6 +40,7 @@ class AdiVoiceWakeManager(
   private var recognizer: SpeechRecognizer? = null
   private var isEnabled: Boolean = false
   private var isDestroyed: Boolean = false
+  private var consecutiveIdleErrors: Int = 0
 
   private val _state = MutableStateFlow(WakeState.IDLE)
   val state: StateFlow<WakeState> = _state.asStateFlow()
@@ -142,7 +143,9 @@ class AdiVoiceWakeManager(
 
   private val listener = object : RecognitionListener {
     override fun onReadyForSpeech(params: Bundle?) = Unit
-    override fun onBeginningOfSpeech() = Unit
+    override fun onBeginningOfSpeech() {
+      consecutiveIdleErrors = 0
+    }
     override fun onBufferReceived(buffer: ByteArray?) = Unit
     override fun onEndOfSpeech() = Unit
     override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -216,14 +219,22 @@ class AdiVoiceWakeManager(
       val delayMs = when (error) {
         SpeechRecognizer.ERROR_NO_MATCH,
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-        -> 700L
-        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1500L
+        -> {
+          consecutiveIdleErrors = (consecutiveIdleErrors + 1).coerceAtMost(4)
+          when (consecutiveIdleErrors) {
+            1 -> 900L
+            2 -> 1500L
+            3 -> 2500L
+            else -> 3500L
+          }
+        }
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 2000L
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
           isEnabled = false
           _state.value = WakeState.IDLE
           return
         }
-        else -> 1200L
+        else -> 1800L
       }
       if (_state.value == WakeState.AWAKE_LISTENING_COMMAND && error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
         _state.value = WakeState.LISTENING_FOR_WAKE

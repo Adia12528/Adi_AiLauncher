@@ -297,7 +297,9 @@ fun MainScreen(
       if (event == Lifecycle.Event.ON_RESUME) {
         viewModel.reloadFromPrefs()
         viewModel.refreshPermissions()
-        viewModel.refreshApps()
+        if (uiState.installedApps.isEmpty()) {
+          viewModel.refreshApps()
+        }
         viewModel.refreshBattery()
         viewModel.checkClipboardForGeminiKey()
       }

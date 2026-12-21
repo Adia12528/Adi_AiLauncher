@@ -43,8 +43,10 @@ object AdiErrorGuard {
   private const val KEY_LOGS = "logs_json"
   private const val MAX_LOGS = 15
   private const val REPORT_PATH = "/report-error"
+  private const val REPORT_COOLDOWN_MS = 5 * 60 * 1000L // 5 min per unique error to save radio/battery
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val lastSentBySignature = java.util.concurrent.ConcurrentHashMap<String, Long>()
   private var appPrefs: SharedPreferences? = null
   private var launcherPrefs: SharedPreferences? = null
   private var installed: Boolean = false
@@ -100,7 +102,7 @@ object AdiErrorGuard {
     )
     addRecord(record)
 
-    if (sendToDev) {
+    if (sendToDev && shouldSendNow(source, record.message)) {
       scope.launch {
         val result = sendReportToDeveloper(record)
         if (result.isSuccess) {
@@ -218,6 +220,15 @@ object AdiErrorGuard {
       out = regex.replace(out, "[REDACTED]")
     }
     return out
+  }
+
+  private fun shouldSendNow(source: String, message: String): Boolean {
+    val sig = "$source|${message.take(120)}"
+    val now = System.currentTimeMillis()
+    val last = lastSentBySignature[sig] ?: 0L
+    if (now - last < REPORT_COOLDOWN_MS) return false
+    lastSentBySignature[sig] = now
+    return true
   }
 
   private fun attemptSafeAutoFix(source: String, message: String): String? {
