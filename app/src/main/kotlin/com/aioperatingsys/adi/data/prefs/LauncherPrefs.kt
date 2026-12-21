@@ -90,7 +90,7 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     val fontName = prefs.getString(KEY_FONT_STYLE, AdiFontStyle.SANS.name)
     val scaleName = prefs.getString(KEY_TEXT_SCALE, AdiTextScale.DEFAULT.name)
     val modelName = prefs.getString(KEY_GEMINI_MODEL, AdiGeminiModel.FLASH.name)
-    val aiModeName = prefs.getString(KEY_AI_MODE, AdiAiMode.BYOK.name)
+    val aiModeName = prefs.getString(KEY_AI_MODE, AdiAiMode.MANAGED_PROXY.name)
     val shapeName = prefs.getString(KEY_ICON_SHAPE, AdiIconShape.CIRCLE.name)
     return LauncherCustomization(
       showClockWidget = prefs.getBoolean(KEY_WIDGET_CLOCK, true),
