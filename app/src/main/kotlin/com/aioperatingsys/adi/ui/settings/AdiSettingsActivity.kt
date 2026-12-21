@@ -75,9 +75,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aioperatingsys.adi.agent.accessibility.AdiAccessibilityService
 import com.aioperatingsys.adi.agent.notifications.AdiNotificationListenerService
 import com.aioperatingsys.adi.data.prefs.AdiAiMode
+import com.aioperatingsys.adi.data.prefs.AdiClockAlignment
+import com.aioperatingsys.adi.data.prefs.AdiDrawerSort
 import com.aioperatingsys.adi.data.prefs.AdiFontStyle
 import com.aioperatingsys.adi.data.prefs.AdiGeminiModel
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
+import com.aioperatingsys.adi.data.prefs.AdiIconSize
 import com.aioperatingsys.adi.data.prefs.AdiTextScale
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
 import com.aioperatingsys.adi.data.prefs.LauncherPrefsStore
@@ -260,7 +263,7 @@ private fun AdiSettingsAppScreen(
 
       Spacer(modifier = Modifier.height(8.dp))
 
-      val quickFilters = listOf("All" to "", "AI" to "ai", "Battery" to "battery", "Voice" to "voice", "Updates" to "update", "Errors" to "error", "Widgets" to "widget", "Permissions" to "permission")
+      val quickFilters = listOf("All" to "", "AI" to "ai", "Home" to "home", "Drawer" to "drawer", "Icons" to "icon", "Battery" to "battery", "Voice" to "voice", "Updates" to "update", "Errors" to "error", "Permissions" to "permission")
       LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(quickFilters) { (label, queryVal) ->
           FilterChip(
@@ -575,10 +578,50 @@ private fun AdiSettingsAppScreen(
               )
               SettingsToggle(
                 title = "Quick Suggestion Chips",
-                subtitle = "Show recent and suggested commands",
+                subtitle = "Keep or hide suggestion chips below command bar",
                 checked = cfg.showQuickSuggestionsWidget,
                 onCheckedChange = { v -> updateCfg { it.copy(showQuickSuggestionsWidget = v) } },
               )
+              SettingsToggle(
+                title = "Command Bar on Home",
+                subtitle = "Show or hide the AI search/command bar",
+                checked = cfg.showCommandBar,
+                onCheckedChange = { v -> updateCfg { it.copy(showCommandBar = v) } },
+              )
+              SettingsToggle(
+                title = "Adi Header Badge",
+                subtitle = "Show the status dot & 'Adi' label above command bar",
+                checked = cfg.showHeaderBadge,
+                onCheckedChange = { v -> updateCfg { it.copy(showHeaderBadge = v) } },
+              )
+              SettingsToggle(
+                title = "Quick Notes Row",
+                subtitle = "Show saved local notes on the home screen",
+                checked = cfg.showQuickNotesWidget,
+                onCheckedChange = { v -> updateCfg { it.copy(showQuickNotesWidget = v) } },
+              )
+              SettingsToggle(
+                title = "Swipe-Up Handle Indicator",
+                subtitle = "Show the bottom ^ swipe indicator for All Apps",
+                checked = cfg.showSwipeHandle,
+                onCheckedChange = { v -> updateCfg { it.copy(showSwipeHandle = v) } },
+              )
+              SettingsToggle(
+                title = "Dock App Labels",
+                subtitle = "Show names under pinned dock icons",
+                checked = cfg.showDockLabels,
+                onCheckedChange = { v -> updateCfg { it.copy(showDockLabels = v) } },
+              )
+              Text("Clock Alignment", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiClockAlignment.entries) { align ->
+                  FilterChip(
+                    selected = cfg.clockAlignment == align,
+                    onClick = { updateCfg { it.copy(clockAlignment = align) } },
+                    label = { Text(align.label) },
+                  )
+                }
+              }
               SettingsToggle(
                 title = "Pinned Apps Dock",
                 subtitle = "Up to 4 pinned favorite apps",
@@ -601,6 +644,22 @@ private fun AdiSettingsAppScreen(
                   )
                 }
               }
+              Text("Icon Size", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiIconSize.entries) { sz ->
+                  FilterChip(
+                    selected = cfg.iconSize == sz,
+                    onClick = { updateCfg { it.copy(iconSize = sz) } },
+                    label = { Text(sz.label) },
+                  )
+                }
+              }
+              SettingsToggle(
+                title = "Monochrome Minimalist Icons",
+                subtitle = "Render app icons in sleek grayscale",
+                checked = cfg.monochromeIcons,
+                onCheckedChange = { v -> updateCfg { it.copy(monochromeIcons = v) } },
+              )
               OutlinedButton(
                 onClick = {
                   val intent = Intent(Intent.ACTION_SET_WALLPAPER)
@@ -620,6 +679,58 @@ private fun AdiSettingsAppScreen(
                   modifier = Modifier.fillMaxWidth(),
                 ) {
                   Text("Restore $hiddenCount Hidden App(s)")
+                }
+              }
+            }
+          }
+        }
+
+        // 4b. App Drawer Customization
+        if (matches("drawer", "all apps", "category", "categories", "sort", "columns", "grid", "scrubber", "labels", "search")) {
+          item {
+            SettingsCard("App Drawer Customization") {
+              SettingsToggle(
+                title = "Smart Category Tabs",
+                subtitle = "All, Social, Media, Work, Finance, Games, Tools",
+                checked = cfg.showDrawerCategories,
+                onCheckedChange = { v -> updateCfg { it.copy(showDrawerCategories = v) } },
+              )
+              SettingsToggle(
+                title = "A–Z Alphabet Scrubber",
+                subtitle = "Show edge scrubber for fast one-handed jumping",
+                checked = cfg.showDrawerScrubber,
+                onCheckedChange = { v -> updateCfg { it.copy(showDrawerScrubber = v) } },
+              )
+              SettingsToggle(
+                title = "Drawer App Labels",
+                subtitle = "Show app names beneath drawer icons",
+                checked = cfg.showDrawerLabels,
+                onCheckedChange = { v -> updateCfg { it.copy(showDrawerLabels = v) } },
+              )
+              SettingsToggle(
+                title = "Drawer Search Bar",
+                subtitle = "Show bottom-anchored search field",
+                checked = cfg.showDrawerSearch,
+                onCheckedChange = { v -> updateCfg { it.copy(showDrawerSearch = v) } },
+              )
+              Text("Sort Order", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiDrawerSort.entries) { sort ->
+                  FilterChip(
+                    selected = cfg.drawerSortOrder == sort,
+                    onClick = { updateCfg { it.copy(drawerSortOrder = sort) } },
+                    label = { Text(sort.label) },
+                  )
+                }
+              }
+              Text("Grid Columns", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf(0 to "Auto", 3 to "3 Col", 4 to "4 Col", 5 to "5 Col")) { (cols, label) ->
+                  FilterChip(
+                    selected = cfg.drawerColumns == cols,
+                    onClick = { updateCfg { it.copy(drawerColumns = cols) } },
+                    label = { Text(label) },
+                  )
                 }
               }
             }

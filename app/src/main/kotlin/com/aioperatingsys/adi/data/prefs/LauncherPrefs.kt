@@ -32,18 +32,53 @@ enum class AdiIconShape(val label: String) {
   SQUIRCLE("Soft Square"),
 }
 
+enum class AdiIconSize(val label: String, val dp: Int) {
+  SMALL("Small", 40),
+  MEDIUM("Medium", 48),
+  LARGE("Large", 56),
+  XL("XL", 64),
+}
+
+enum class AdiClockAlignment(val label: String) {
+  LEFT("Left"),
+  CENTER("Center"),
+  RIGHT("Right"),
+}
+
+enum class AdiDrawerSort(val label: String) {
+  A_Z("A–Z"),
+  Z_A("Z–A"),
+  CATEGORY("Category"),
+}
+
 data class LauncherCustomization(
-  // Widget controls
+  // Widget & Home controls
   val showClockWidget: Boolean = true,
   val showSystemStatusWidget: Boolean = true,
   val showQuickSuggestionsWidget: Boolean = true,
   val showPinnedDockWidget: Boolean = true,
   val showNotificationsWidget: Boolean = true,
+  val showCommandBar: Boolean = true,
+  val showHeaderBadge: Boolean = true,
+  val showQuickNotesWidget: Boolean = true,
+  val showSwipeHandle: Boolean = true,
+  val showDockLabels: Boolean = true,
   val clock24Hour: Boolean = true,
-  // Text & font controls
+  val clockAlignment: AdiClockAlignment = AdiClockAlignment.LEFT,
+  // Drawer controls
+  val showDrawerCategories: Boolean = true,
+  val showDrawerScrubber: Boolean = true,
+  val showDrawerLabels: Boolean = true,
+  val showDrawerSearch: Boolean = true,
+  val drawerColumns: Int = 0, // 0 = Auto
+  val drawerSortOrder: AdiDrawerSort = AdiDrawerSort.A_Z,
+  // Text, font & icon controls
   val fontStyle: AdiFontStyle = AdiFontStyle.SANS,
   val textScale: AdiTextScale = AdiTextScale.DEFAULT,
   val boldClock: Boolean = false,
+  val iconShape: AdiIconShape = AdiIconShape.CIRCLE,
+  val iconSize: AdiIconSize = AdiIconSize.MEDIUM,
+  val monochromeIcons: Boolean = false,
   // Accessibility controls
   val highContrastMode: Boolean = false,
   val reduceMotion: Boolean = false,
@@ -51,7 +86,6 @@ data class LauncherCustomization(
   val hapticFeedback: Boolean = true,
   val confirmAllActions: Boolean = false,
   val minimalistTextMode: Boolean = false,
-  val iconShape: AdiIconShape = AdiIconShape.CIRCLE,
   // Gestures & AI
   val doubleTapToLock: Boolean = true,
   val swipeDownNotifications: Boolean = true,
@@ -94,13 +128,28 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     val modelName = prefs.getString(KEY_GEMINI_MODEL, AdiGeminiModel.FLASH.name)
     val aiModeName = prefs.getString(KEY_AI_MODE, AdiAiMode.MANAGED_PROXY.name)
     val shapeName = prefs.getString(KEY_ICON_SHAPE, AdiIconShape.CIRCLE.name)
+    val iconSizeName = prefs.getString(KEY_ICON_SIZE, AdiIconSize.MEDIUM.name)
+    val clockAlignName = prefs.getString(KEY_CLOCK_ALIGN, AdiClockAlignment.LEFT.name)
+    val drawerSortName = prefs.getString(KEY_DRAWER_SORT, AdiDrawerSort.A_Z.name)
     return LauncherCustomization(
       showClockWidget = prefs.getBoolean(KEY_WIDGET_CLOCK, true),
       showSystemStatusWidget = prefs.getBoolean(KEY_WIDGET_SYSTEM_STATUS, true),
       showQuickSuggestionsWidget = prefs.getBoolean(KEY_WIDGET_SUGGESTIONS, true),
       showPinnedDockWidget = prefs.getBoolean(KEY_WIDGET_DOCK, true),
       showNotificationsWidget = prefs.getBoolean(KEY_WIDGET_NOTIFICATIONS, true),
+      showCommandBar = prefs.getBoolean(KEY_SHOW_COMMAND_BAR, true),
+      showHeaderBadge = prefs.getBoolean(KEY_SHOW_HEADER_BADGE, true),
+      showQuickNotesWidget = prefs.getBoolean(KEY_SHOW_QUICK_NOTES, true),
+      showSwipeHandle = prefs.getBoolean(KEY_SHOW_SWIPE_HANDLE, true),
+      showDockLabels = prefs.getBoolean(KEY_SHOW_DOCK_LABELS, true),
       clock24Hour = prefs.getBoolean(KEY_CLOCK_24H, true),
+      clockAlignment = AdiClockAlignment.entries.firstOrNull { it.name == clockAlignName } ?: AdiClockAlignment.LEFT,
+      showDrawerCategories = prefs.getBoolean(KEY_DRAWER_CATEGORIES, true),
+      showDrawerScrubber = prefs.getBoolean(KEY_DRAWER_SCRUBBER, true),
+      showDrawerLabels = prefs.getBoolean(KEY_DRAWER_LABELS, true),
+      showDrawerSearch = prefs.getBoolean(KEY_DRAWER_SEARCH, true),
+      drawerColumns = prefs.getInt(KEY_DRAWER_COLUMNS, 0).coerceIn(0, 6),
+      drawerSortOrder = AdiDrawerSort.entries.firstOrNull { it.name == drawerSortName } ?: AdiDrawerSort.A_Z,
       fontStyle = AdiFontStyle.entries.firstOrNull { it.name == fontName } ?: AdiFontStyle.SANS,
       textScale = AdiTextScale.entries.firstOrNull { it.name == scaleName } ?: AdiTextScale.DEFAULT,
       boldClock = prefs.getBoolean(KEY_BOLD_CLOCK, false),
@@ -111,6 +160,8 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       confirmAllActions = prefs.getBoolean(KEY_A11Y_CONFIRM_ALL, false),
       minimalistTextMode = prefs.getBoolean(KEY_MINIMALIST_TEXT, false),
       iconShape = AdiIconShape.entries.firstOrNull { it.name == shapeName } ?: AdiIconShape.CIRCLE,
+      iconSize = AdiIconSize.entries.firstOrNull { it.name == iconSizeName } ?: AdiIconSize.MEDIUM,
+      monochromeIcons = prefs.getBoolean(KEY_MONOCHROME_ICONS, false),
       doubleTapToLock = prefs.getBoolean(KEY_GESTURE_DOUBLE_TAP_LOCK, true),
       swipeDownNotifications = prefs.getBoolean(KEY_GESTURE_SWIPE_DOWN_NOTIF, true),
       geminiModel = AdiGeminiModel.entries.firstOrNull { it.name == modelName } ?: AdiGeminiModel.FLASH,
@@ -134,7 +185,19 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       .putBoolean(KEY_WIDGET_SUGGESTIONS, config.showQuickSuggestionsWidget)
       .putBoolean(KEY_WIDGET_DOCK, config.showPinnedDockWidget)
       .putBoolean(KEY_WIDGET_NOTIFICATIONS, config.showNotificationsWidget)
+      .putBoolean(KEY_SHOW_COMMAND_BAR, config.showCommandBar)
+      .putBoolean(KEY_SHOW_HEADER_BADGE, config.showHeaderBadge)
+      .putBoolean(KEY_SHOW_QUICK_NOTES, config.showQuickNotesWidget)
+      .putBoolean(KEY_SHOW_SWIPE_HANDLE, config.showSwipeHandle)
+      .putBoolean(KEY_SHOW_DOCK_LABELS, config.showDockLabels)
       .putBoolean(KEY_CLOCK_24H, config.clock24Hour)
+      .putString(KEY_CLOCK_ALIGN, config.clockAlignment.name)
+      .putBoolean(KEY_DRAWER_CATEGORIES, config.showDrawerCategories)
+      .putBoolean(KEY_DRAWER_SCRUBBER, config.showDrawerScrubber)
+      .putBoolean(KEY_DRAWER_LABELS, config.showDrawerLabels)
+      .putBoolean(KEY_DRAWER_SEARCH, config.showDrawerSearch)
+      .putInt(KEY_DRAWER_COLUMNS, config.drawerColumns.coerceIn(0, 6))
+      .putString(KEY_DRAWER_SORT, config.drawerSortOrder.name)
       .putString(KEY_FONT_STYLE, config.fontStyle.name)
       .putString(KEY_TEXT_SCALE, config.textScale.name)
       .putBoolean(KEY_BOLD_CLOCK, config.boldClock)
@@ -145,6 +208,8 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       .putBoolean(KEY_A11Y_CONFIRM_ALL, config.confirmAllActions)
       .putBoolean(KEY_MINIMALIST_TEXT, config.minimalistTextMode)
       .putString(KEY_ICON_SHAPE, config.iconShape.name)
+      .putString(KEY_ICON_SIZE, config.iconSize.name)
+      .putBoolean(KEY_MONOCHROME_ICONS, config.monochromeIcons)
       .putBoolean(KEY_GESTURE_DOUBLE_TAP_LOCK, config.doubleTapToLock)
       .putBoolean(KEY_GESTURE_SWIPE_DOWN_NOTIF, config.swipeDownNotifications)
       .putString(KEY_GEMINI_MODEL, config.geminiModel.name)
@@ -167,7 +232,19 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     private const val KEY_WIDGET_SUGGESTIONS = "widget_suggestions"
     private const val KEY_WIDGET_DOCK = "widget_dock"
     private const val KEY_WIDGET_NOTIFICATIONS = "widget_notifications"
+    private const val KEY_SHOW_COMMAND_BAR = "show_command_bar"
+    private const val KEY_SHOW_HEADER_BADGE = "show_header_badge"
+    private const val KEY_SHOW_QUICK_NOTES = "show_quick_notes"
+    private const val KEY_SHOW_SWIPE_HANDLE = "show_swipe_handle"
+    private const val KEY_SHOW_DOCK_LABELS = "show_dock_labels"
     private const val KEY_CLOCK_24H = "clock_24h"
+    private const val KEY_CLOCK_ALIGN = "clock_alignment"
+    private const val KEY_DRAWER_CATEGORIES = "drawer_categories"
+    private const val KEY_DRAWER_SCRUBBER = "drawer_scrubber"
+    private const val KEY_DRAWER_LABELS = "drawer_labels"
+    private const val KEY_DRAWER_SEARCH = "drawer_search"
+    private const val KEY_DRAWER_COLUMNS = "drawer_columns"
+    private const val KEY_DRAWER_SORT = "drawer_sort"
     private const val KEY_FONT_STYLE = "font_style"
     private const val KEY_TEXT_SCALE = "text_scale"
     private const val KEY_BOLD_CLOCK = "bold_clock"
@@ -178,6 +255,8 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     private const val KEY_A11Y_CONFIRM_ALL = "a11y_confirm_all"
     private const val KEY_MINIMALIST_TEXT = "minimalist_text_mode"
     private const val KEY_ICON_SHAPE = "icon_shape"
+    private const val KEY_ICON_SIZE = "icon_size"
+    private const val KEY_MONOCHROME_ICONS = "monochrome_icons"
     private const val KEY_GESTURE_DOUBLE_TAP_LOCK = "gesture_double_tap_lock"
     private const val KEY_GESTURE_SWIPE_DOWN_NOTIF = "gesture_swipe_down_notif"
     private const val KEY_GEMINI_MODEL = "gemini_model"

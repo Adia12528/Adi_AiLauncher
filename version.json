@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.2.1",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.2.1.apk",
-  "changelog": "Replaced the old 'All Apps' button with a sleek swipe-up indicator handle. Swipe up from the indicator (or anywhere on Home) to open All Apps!"
+  "versionCode": 5,
+  "versionName": "1.3.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.3.0.apk",
+  "changelog": "Full Home, Drawer & Icon customization! Keep/remove suggestions, command bar, notes, swipe handle & labels; clock alignment; monochrome icons & icon sizes; drawer sort, columns, categories & scrubber; plus 7 smart app categories (All, Social, Media, Work, Finance, Games, Tools)."
 }

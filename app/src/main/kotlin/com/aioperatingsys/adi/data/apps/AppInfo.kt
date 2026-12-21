@@ -16,6 +16,8 @@ enum class AppCategory(val title: String) {
   SOCIAL("Social"),
   MEDIA("Media"),
   PRODUCTIVITY("Work"),
+  FINANCE("Finance"),
+  GAMES("Games"),
   TOOLS("Tools"),
 }
 
@@ -94,22 +96,30 @@ class AppRepository(private val context: Context) {
   ): AppCategory {
     val lowerPkg = pkg.lowercase()
     val lowerLabel = label.lowercase()
+    fun hasAny(keywords: List<String>) = keywords.any { lowerPkg.contains(it) || lowerLabel.contains(it) }
+
     return when {
+      appInfo?.category == ApplicationInfo.CATEGORY_GAME ||
+        hasAny(listOf("game", "chess", "pubg", "bgmi", "roblox", "minecraft", "candy", "clash", "freefire", "codm", "play.games", "gaming")) ->
+        AppCategory.GAMES
+
       appInfo?.category == ApplicationInfo.CATEGORY_SOCIAL ||
-        listOf("whatsapp", "messaging", "messages", "contacts", "dialer", "phone", "telegram", "discord", "mail", "gmail")
-          .any { lowerPkg.contains(it) || lowerLabel.contains(it) } -> AppCategory.SOCIAL
+        hasAny(listOf("whatsapp", "messaging", "messages", "contacts", "dialer", "phone", "telegram", "discord", "mail", "gmail", "outlook", "instagram", "facebook", "twitter", "x.android", "snapchat", "linkedin", "reddit", "signal", "slack", "teams", "zoom", "meet", "messenger", "threads")) ->
+        AppCategory.SOCIAL
 
       appInfo?.category in setOf(
         ApplicationInfo.CATEGORY_VIDEO,
         ApplicationInfo.CATEGORY_AUDIO,
         ApplicationInfo.CATEGORY_IMAGE,
-        ApplicationInfo.CATEGORY_GAME,
-      ) || listOf("youtube", "spotify", "music", "photos", "camera", "gallery", "netflix")
-        .any { lowerPkg.contains(it) || lowerLabel.contains(it) } -> AppCategory.MEDIA
+      ) || hasAny(listOf("youtube", "spotify", "music", "photos", "camera", "gallery", "netflix", "prime", "hotstar", "jio", "vlc", "podcast", "audio", "video", "mxplayer", "capcut", "snapseed", "lightroom", "twitch")) ->
+        AppCategory.MEDIA
+
+      hasAny(listOf("pay", "bank", "upi", "wallet", "paytm", "phonepe", "gpay", "amazon", "flipkart", "myntra", "meesho", "zomato", "swiggy", "uber", "ola", "shop", "store", "cred", "groww", "zerodha", "finance", "money")) ->
+        AppCategory.FINANCE
 
       appInfo?.category == ApplicationInfo.CATEGORY_PRODUCTIVITY ||
-        listOf("calendar", "drive", "docs", "notes", "chrome", "browser", "maps", "gemini")
-          .any { lowerPkg.contains(it) || lowerLabel.contains(it) } -> AppCategory.PRODUCTIVITY
+        hasAny(listOf("calendar", "drive", "docs", "sheets", "slides", "notes", "keep", "notion", "chrome", "browser", "firefox", "brave", "edge", "maps", "gemini", "chatgpt", "claude", "pdf", "office", "word", "excel", "classroom", "study", "kindle", "tasks")) ->
+        AppCategory.PRODUCTIVITY
 
       else -> AppCategory.TOOLS
     }

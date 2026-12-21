@@ -113,6 +113,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -140,6 +142,8 @@ import com.aioperatingsys.adi.ai.voice.AdiVoiceWakeManager
 import com.aioperatingsys.adi.ai.voice.WakeState
 import com.aioperatingsys.adi.data.apps.AppCategory
 import com.aioperatingsys.adi.data.apps.AppInfo
+import com.aioperatingsys.adi.data.prefs.AdiClockAlignment
+import com.aioperatingsys.adi.data.prefs.AdiDrawerSort
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
 import com.aioperatingsys.adi.ui.settings.AdiSettingsActivity
@@ -484,45 +488,48 @@ fun MainScreen(
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.SpaceBetween,
             ) {
-              // Top bar: Clean Clock & System Status Widgets (Settings/Guide accessed via 2s hold)
-              Row(
+              // Top bar: Clean Clock & System Status Widgets (aligned per customization)
+              val clockHorizontalAlign = when (cfg.clockAlignment) {
+                AdiClockAlignment.LEFT -> Alignment.Start
+                AdiClockAlignment.CENTER -> Alignment.CenterHorizontally
+                AdiClockAlignment.RIGHT -> Alignment.End
+              }
+              Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                horizontalAlignment = clockHorizontalAlign,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
               ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                  if (cfg.showClockWidget) {
-                    val timePattern = if (cfg.clock24Hour) "HH:mm" else "h:mm a"
+                if (cfg.showClockWidget) {
+                  val timePattern = if (cfg.clock24Hour) "HH:mm" else "h:mm a"
+                  Text(
+                    text = now.format(DateTimeFormatter.ofPattern(timePattern)),
+                    style = MaterialTheme.typography.displayMedium.copy(
+                      fontWeight = if (cfg.boldClock) FontWeight.SemiBold else FontWeight.Light,
+                    ),
+                    color = Color.White,
+                  )
+                  Text(
+                    text = now.format(DateTimeFormatter.ofPattern("EEE, MMM d")),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (cfg.highContrastMode) Color.White else SubtleText,
+                  )
+                }
+                if (cfg.showSystemStatusWidget) {
+                  Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = surfaceFill,
+                    border = BorderStroke(1.dp, surfaceBorder),
+                  ) {
+                    val chargeLabel = if (uiState.isCharging) " • Charging" else ""
+                    val agentLabel = if (uiState.isAccessibilityEnabled) "Agent On" else "Agent Off"
+                    val focusLabel = if (cfg.focusModeEnabled) " • Focus" else ""
+                    val ecoLabel = if (uiState.isLowPowerActive) " • Eco" else ""
                     Text(
-                      text = now.format(DateTimeFormatter.ofPattern(timePattern)),
-                      style = MaterialTheme.typography.displayMedium.copy(
-                        fontWeight = if (cfg.boldClock) FontWeight.SemiBold else FontWeight.Light,
-                      ),
-                      color = Color.White,
+                      text = "${uiState.batteryPercent}%$chargeLabel • $agentLabel$focusLabel$ecoLabel",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = if (uiState.isLowPowerActive || cfg.focusModeEnabled || uiState.isAccessibilityEnabled) AccentCyan else SubtleText,
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
-                    Text(
-                      text = now.format(DateTimeFormatter.ofPattern("EEE, MMM d")),
-                      style = MaterialTheme.typography.bodyMedium,
-                      color = if (cfg.highContrastMode) Color.White else SubtleText,
-                    )
-                  }
-                  if (cfg.showSystemStatusWidget) {
-                    Surface(
-                      shape = RoundedCornerShape(12.dp),
-                      color = surfaceFill,
-                      border = BorderStroke(1.dp, surfaceBorder),
-                    ) {
-                      val chargeLabel = if (uiState.isCharging) " • Charging" else ""
-                      val agentLabel = if (uiState.isAccessibilityEnabled) "Agent On" else "Agent Off"
-                      val focusLabel = if (cfg.focusModeEnabled) " • Focus" else ""
-                      val ecoLabel = if (uiState.isLowPowerActive) " • Eco" else ""
-                      Text(
-                        text = "${uiState.batteryPercent}%$chargeLabel • $agentLabel$focusLabel$ecoLabel",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (uiState.isLowPowerActive || cfg.focusModeEnabled || uiState.isAccessibilityEnabled) AccentCyan else SubtleText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                      )
-                    }
                   }
                 }
               }
@@ -570,13 +577,16 @@ fun MainScreen(
                 .animateContentSize(),
               verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              AdiHeaderBadge(
-                isAgentActive = isAgentActive || wakeState == WakeState.AWAKE_LISTENING_COMMAND,
-                isReady = uiState.isAccessibilityEnabled && uiState.isAiReady,
-                isVoiceWakeActive = wakeState == WakeState.LISTENING_FOR_WAKE,
-              )
+              if (cfg.showHeaderBadge) {
+                AdiHeaderBadge(
+                  isAgentActive = isAgentActive || wakeState == WakeState.AWAKE_LISTENING_COMMAND,
+                  isReady = uiState.isAccessibilityEnabled && uiState.isAiReady,
+                  isVoiceWakeActive = wakeState == WakeState.LISTENING_FOR_WAKE,
+                )
+              }
 
-              GlowingCommandBar(
+              if (cfg.showCommandBar) {
+                GlowingCommandBar(
                 prompt = uiState.prompt,
                 isAgentActive = isAgentActive,
                 highContrast = cfg.highContrastMode,
@@ -603,6 +613,7 @@ fun MainScreen(
                   }
                 },
               )
+              }
 
               if (uiState.prompt.isNotBlank()) {
                 val queryText = uiState.prompt.trim()
@@ -766,7 +777,7 @@ fun MainScreen(
                 }
               }
 
-              if (uiState.quickNotes.isNotEmpty() && uiState.prompt.isBlank()) {
+              if (cfg.showQuickNotesWidget && uiState.quickNotes.isNotEmpty() && uiState.prompt.isBlank()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   items(uiState.quickNotes, key = { "note_$it" }) { note ->
                     GlassChip(
@@ -812,13 +823,15 @@ fun MainScreen(
                       .padding(horizontal = 8.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                   ) {
-                    val iconSize = if (cfg.largeTouchTargets) 56.dp else 48.dp
+                    val iconSize = (if (cfg.largeTouchTargets) cfg.iconSize.dp + 8 else cfg.iconSize.dp).dp
                     quickApps.forEach { app ->
                       AppGridItem(
                         app = app,
                         iconSize = iconSize,
                         iconShape = appIconShape,
                         textOnly = cfg.minimalistTextMode,
+                        showLabel = cfg.showDockLabels,
+                        monochrome = cfg.monochromeIcons,
                         labelColor = Color.White,
                         onClick = {
                           triggerHaptic()
@@ -836,42 +849,44 @@ fun MainScreen(
               }
 
               // Modern swipe-up handle indicator for All Apps (swipe up anywhere or from here)
-              Column(
-                modifier = Modifier
-                  .clip(RoundedCornerShape(20.dp))
-                  .pointerInput(Unit) {
-                    detectVerticalDragGestures { _, dragAmount ->
-                      if (dragAmount < -18f) {
-                        triggerHaptic()
-                        showDrawer = true
+              if (cfg.showSwipeHandle) {
+                Column(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .pointerInput(Unit) {
+                      detectVerticalDragGestures { _, dragAmount ->
+                        if (dragAmount < -18f) {
+                          triggerHaptic()
+                          showDrawer = true
+                        }
                       }
                     }
-                  }
-                  .pointerInput(Unit) {
-                    detectTapGestures(
-                      onTap = {
-                        triggerHaptic()
-                        showDrawer = true
-                      },
-                    )
-                  }
-                  .padding(horizontal = 28.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Default.KeyboardArrowUp,
-                  contentDescription = "Swipe up for All Apps",
-                  tint = Color.White.copy(alpha = 0.78f),
-                  modifier = Modifier.size(22.dp),
-                )
-                Box(
-                  modifier = Modifier
-                    .width(42.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.45f)),
-                )
+                    .pointerInput(Unit) {
+                      detectTapGestures(
+                        onTap = {
+                          triggerHaptic()
+                          showDrawer = true
+                        },
+                      )
+                    }
+                    .padding(horizontal = 28.dp, vertical = 10.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = "Swipe up for All Apps",
+                    tint = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(22.dp),
+                  )
+                  Box(
+                    modifier = Modifier
+                      .width(42.dp)
+                      .height(4.dp)
+                      .clip(CircleShape)
+                      .background(Color.White.copy(alpha = 0.45f)),
+                  )
+                }
               }
             }
           }
@@ -946,7 +961,14 @@ fun MainScreen(
             apps = uiState.visibleApps,
             pinnedPackages = uiState.pinnedPackages,
             focusMode = cfg.focusModeEnabled,
-            iconSize = if (cfg.largeTouchTargets) 56.dp else 48.dp,
+            showCategories = cfg.showDrawerCategories,
+            showScrubber = cfg.showDrawerScrubber,
+            showLabels = cfg.showDrawerLabels,
+            showSearch = cfg.showDrawerSearch,
+            columnsCount = cfg.drawerColumns,
+            sortOrder = cfg.drawerSortOrder,
+            monochrome = cfg.monochromeIcons,
+            iconSize = (if (cfg.largeTouchTargets) cfg.iconSize.dp + 8 else cfg.iconSize.dp).dp,
             iconShape = appIconShape,
             query = uiState.drawerQuery,
             onQueryChange = viewModel::onDrawerQueryChange,
@@ -1544,6 +1566,13 @@ private fun AppDrawerSheet(
   apps: List<AppInfo>,
   pinnedPackages: Set<String>,
   focusMode: Boolean = false,
+  showCategories: Boolean = true,
+  showScrubber: Boolean = true,
+  showLabels: Boolean = true,
+  showSearch: Boolean = true,
+  columnsCount: Int = 0,
+  sortOrder: AdiDrawerSort = AdiDrawerSort.A_Z,
+  monochrome: Boolean = false,
   iconSize: Dp,
   iconShape: Shape,
   query: String,
@@ -1556,12 +1585,17 @@ private fun AppDrawerSheet(
   val scope = rememberCoroutineScope()
   var activeScrubLetter by remember { mutableStateOf<Char?>(null) }
 
-  val filtered = remember(apps, query, selectedCategory) {
+  val filtered = remember(apps, query, selectedCategory, sortOrder) {
     val q = query.trim()
-    apps.filter { app ->
-      val catMatch = selectedCategory == AppCategory.ALL || app.category == selectedCategory
+    val matching = apps.filter { app ->
+      val catMatch = !showCategories || selectedCategory == AppCategory.ALL || app.category == selectedCategory
       val queryMatch = q.isEmpty() || app.label.contains(q, ignoreCase = true)
       catMatch && queryMatch
+    }
+    when (sortOrder) {
+      AdiDrawerSort.A_Z -> matching.sortedBy { it.label.lowercase() }
+      AdiDrawerSort.Z_A -> matching.sortedByDescending { it.label.lowercase() }
+      AdiDrawerSort.CATEGORY -> matching.sortedWith(compareBy({ it.category.ordinal }, { it.label.lowercase() }))
     }
   }
 
@@ -1576,45 +1610,49 @@ private fun AppDrawerSheet(
       .padding(horizontal = 16.dp),
   ) {
     // Smart Category Tabs (Smart Launcher style)
-    LazyRow(
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      items(AppCategory.entries) { category ->
-        FilterChip(
-          selected = selectedCategory == category,
-          onClick = { selectedCategory = category },
-          label = { Text(category.title) },
-          colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = AccentBlue.copy(alpha = 0.28f),
-            selectedLabelColor = AccentCyan,
-            labelColor = SubtleText,
-          ),
-        )
+    if (showCategories) {
+      LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        items(AppCategory.entries) { category ->
+          FilterChip(
+            selected = selectedCategory == category,
+            onClick = { selectedCategory = category },
+            label = { Text(category.title) },
+            colors = FilterChipDefaults.filterChipColors(
+              selectedContainerColor = AccentBlue.copy(alpha = 0.28f),
+              selectedLabelColor = AccentCyan,
+              labelColor = SubtleText,
+            ),
+          )
+        }
       }
+      Spacer(modifier = Modifier.height(8.dp))
     }
-
-    Spacer(modifier = Modifier.height(8.dp))
 
     Box(
       modifier = Modifier
         .weight(1f)
         .fillMaxWidth(),
     ) {
+      val gridColumns = if (columnsCount > 0) GridCells.Fixed(columnsCount) else GridCells.Adaptive(minSize = 84.dp)
       LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(minSize = 84.dp),
-        contentPadding = PaddingValues(end = 26.dp, bottom = 16.dp),
+        columns = gridColumns,
+        contentPadding = PaddingValues(end = if (showScrubber) 26.dp else 0.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
       ) {
-        items(filtered, key = { it.packageName }) { app ->
+        items(filtered, key = { if (it.activityName != null) "${it.packageName}/${it.activityName}" else it.packageName }) { app ->
           val isDistraction = focusMode && (app.category == AppCategory.SOCIAL || app.category == AppCategory.MEDIA)
           AppGridItem(
             app = app,
             iconSize = iconSize,
             iconShape = iconShape,
+            showLabel = showLabels,
+            monochrome = monochrome,
             labelColor = Color.White,
             isPinned = app.packageName in pinnedPackages,
             onClick = { onAppClick(app) },
@@ -1625,7 +1663,7 @@ private fun AppDrawerSheet(
       }
 
       // Niagara-inspired A-Z Alphabet Scrubber on right edge
-      if (letters.size > 2) {
+      if (showScrubber && letters.size > 2) {
         Column(
           modifier = Modifier
             .align(Alignment.CenterEnd)
@@ -1688,38 +1726,45 @@ private fun AppDrawerSheet(
       }
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
-
     // Bottom-anchored search bar for effortless one-handed reach
-    OutlinedTextField(
-      value = query,
-      onValueChange = onQueryChange,
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(bottom = 16.dp),
-      placeholder = { Text("Search apps (long-press to pin)...", color = SubtleText) },
-      singleLine = true,
-      shape = RoundedCornerShape(16.dp),
-      colors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = Color.White,
-        unfocusedTextColor = Color.White,
-        cursorColor = AccentCyan,
-        focusedContainerColor = Color(0x36162038),
-        unfocusedContainerColor = Color(0x28131B2E),
-        focusedBorderColor = AccentBlue.copy(alpha = 0.6f),
-        unfocusedBorderColor = GlassBorder,
-      ),
-      leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentCyan) },
-      trailingIcon = {
-        if (query.isNotEmpty()) {
-          IconButton(onClick = { onQueryChange("") }) {
-            Icon(Icons.Default.Close, contentDescription = "Clear", tint = SubtleText)
+    if (showSearch) {
+      Spacer(modifier = Modifier.height(8.dp))
+      OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(bottom = 16.dp),
+        placeholder = { Text("Search apps (long-press to pin)...", color = SubtleText) },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedTextColor = Color.White,
+          unfocusedTextColor = Color.White,
+          cursorColor = AccentCyan,
+          focusedContainerColor = Color(0x36162038),
+          unfocusedContainerColor = Color(0x28131B2E),
+          focusedBorderColor = AccentBlue.copy(alpha = 0.6f),
+          unfocusedBorderColor = GlassBorder,
+        ),
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentCyan) },
+        trailingIcon = {
+          if (query.isNotEmpty()) {
+            IconButton(onClick = { onQueryChange("") }) {
+              Icon(Icons.Default.Close, contentDescription = "Clear", tint = SubtleText)
+            }
           }
-        }
-      },
-    )
+        },
+      )
+    } else {
+      Spacer(modifier = Modifier.height(12.dp))
+    }
   }
 }
+
+private val MonochromeFilter = ColorFilter.colorMatrix(
+  ColorMatrix().apply { setToSaturation(0f) },
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1729,6 +1774,8 @@ private fun AppGridItem(
   iconSize: Dp = 48.dp,
   iconShape: Shape = CircleShape,
   textOnly: Boolean = false,
+  showLabel: Boolean = true,
+  monochrome: Boolean = false,
   labelColor: Color = Color.White,
   onLongClick: (() -> Unit)? = null,
   isPinned: Boolean = false,
@@ -1753,6 +1800,7 @@ private fun AppGridItem(
           Image(
             bitmap = bitmap,
             contentDescription = app.label,
+            colorFilter = if (monochrome) MonochromeFilter else null,
             modifier = Modifier
               .size(iconSize)
               .clip(iconShape),
@@ -1783,14 +1831,16 @@ private fun AppGridItem(
       }
     }
 
-    Text(
-      text = app.label,
-      style = if (textOnly) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall,
-      color = labelColor,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      textAlign = TextAlign.Center,
-    )
+    if (showLabel || textOnly) {
+      Text(
+        text = app.label,
+        style = if (textOnly) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall,
+        color = labelColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+      )
+    }
   }
 }
 
