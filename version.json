@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "1.3.1",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.3.1.apk",
-  "changelog": "Fixed in-app APK installer on Android 12–16: removed package-visibility filter, added ClipData URI grant, and keeps the downloaded APK ready for 1-tap Install after granting permission."
+  "versionCode": 7,
+  "versionName": "1.4.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.4.0.apk",
+  "changelog": "5 Accent Themes (Aurora, Emerald, Sunset, Ocean, Mono), Time-of-Day Greeting with your name, Command Bar style (Pill/Rounded/Minimal), Show Seconds on Clock, and Drawer Auto-Launch single match!"
 }

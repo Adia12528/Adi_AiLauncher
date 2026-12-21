@@ -74,7 +74,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aioperatingsys.adi.agent.accessibility.AdiAccessibilityService
 import com.aioperatingsys.adi.agent.notifications.AdiNotificationListenerService
+import com.aioperatingsys.adi.data.prefs.AdiAccentTheme
 import com.aioperatingsys.adi.data.prefs.AdiAiMode
+import com.aioperatingsys.adi.data.prefs.AdiBarStyle
 import com.aioperatingsys.adi.data.prefs.AdiClockAlignment
 import com.aioperatingsys.adi.data.prefs.AdiDrawerSort
 import com.aioperatingsys.adi.data.prefs.AdiFontStyle
@@ -566,6 +568,47 @@ private fun AdiSettingsAppScreen(
                 onCheckedChange = { v -> updateCfg { it.copy(clock24Hour = v) } },
               )
               SettingsToggle(
+                title = "Show Seconds on Clock",
+                subtitle = "Displays live seconds (uses slightly more battery)",
+                checked = cfg.showClockSeconds,
+                onCheckedChange = { v -> updateCfg { it.copy(showClockSeconds = v) } },
+              )
+              SettingsToggle(
+                title = "Time-of-Day Greeting",
+                subtitle = "Show Good morning / afternoon / evening above clock",
+                checked = cfg.showGreetingWidget,
+                onCheckedChange = { v -> updateCfg { it.copy(showGreetingWidget = v) } },
+              )
+              if (cfg.showGreetingWidget) {
+                OutlinedTextField(
+                  value = cfg.userDisplayName,
+                  onValueChange = { name -> updateCfg { it.copy(userDisplayName = name.take(24)) } },
+                  label = { Text("Your Name (optional)") },
+                  singleLine = true,
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              }
+              Text("Accent Theme", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiAccentTheme.entries) { theme ->
+                  FilterChip(
+                    selected = cfg.accentTheme == theme,
+                    onClick = { updateCfg { it.copy(accentTheme = theme) } },
+                    label = { Text(theme.label) },
+                  )
+                }
+              }
+              Text("Command Bar Style", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiBarStyle.entries) { style ->
+                  FilterChip(
+                    selected = cfg.commandBarStyle == style,
+                    onClick = { updateCfg { it.copy(commandBarStyle = style) } },
+                    label = { Text(style.label) },
+                  )
+                }
+              }
+              SettingsToggle(
                 title = "Battery & Agent Status Pill",
                 subtitle = "Show battery %, charging & agent status",
                 checked = cfg.showSystemStatusWidget,
@@ -713,6 +756,12 @@ private fun AdiSettingsAppScreen(
                 subtitle = "Show bottom-anchored search field",
                 checked = cfg.showDrawerSearch,
                 onCheckedChange = { v -> updateCfg { it.copy(showDrawerSearch = v) } },
+              )
+              SettingsToggle(
+                title = "Auto-Launch Single Match",
+                subtitle = "Instantly open app when search narrows to 1 result",
+                checked = cfg.drawerAutoLaunch,
+                onCheckedChange = { v -> updateCfg { it.copy(drawerAutoLaunch = v) } },
               )
               Text("Sort Order", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -142,6 +142,8 @@ import com.aioperatingsys.adi.ai.voice.AdiVoiceWakeManager
 import com.aioperatingsys.adi.ai.voice.WakeState
 import com.aioperatingsys.adi.data.apps.AppCategory
 import com.aioperatingsys.adi.data.apps.AppInfo
+import com.aioperatingsys.adi.data.prefs.AdiAccentTheme
+import com.aioperatingsys.adi.data.prefs.AdiBarStyle
 import com.aioperatingsys.adi.data.prefs.AdiClockAlignment
 import com.aioperatingsys.adi.data.prefs.AdiDrawerSort
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
@@ -353,6 +355,24 @@ fun MainScreen(
     }
   }
 
+  // Optional 1s clock tick ONLY when user explicitly enables "Show Seconds on Clock"
+  LaunchedEffect(cfg.showClockSeconds) {
+    if (cfg.showClockSeconds) {
+      while (true) {
+        now = LocalDateTime.now()
+        delay(1000L)
+      }
+    }
+  }
+
+  val (themePrimary, themeSecondary, themeTertiary) = when (cfg.accentTheme) {
+    AdiAccentTheme.AURORA -> Triple(AccentCyan, AccentBlue, AccentViolet)
+    AdiAccentTheme.EMERALD -> Triple(Color(0xFF34D399), Color(0xFF2DD4BF), Color(0xFF059669))
+    AdiAccentTheme.SUNSET -> Triple(Color(0xFFFDBA74), Color(0xFFFB7185), Color(0xFFF43F5E))
+    AdiAccentTheme.OCEAN -> Triple(Color(0xFF38BDF8), Color(0xFF60A5FA), Color(0xFF6366F1))
+    AdiAccentTheme.MONO -> Triple(Color(0xFFE5E7EB), Color(0xFF9CA3AF), Color(0xFF6B7280))
+  }
+
   val effectiveReduceMotion = cfg.reduceMotion || uiState.isLowPowerActive
 
   val isAgentActive = uiState.orchestratorState is OrchestratorState.Planning ||
@@ -471,6 +491,9 @@ fun MainScreen(
             reduceMotion = effectiveReduceMotion,
             highContrast = cfg.highContrastMode,
             ultraLowPower = uiState.isLowPowerActive,
+            primaryColor = themeSecondary,
+            secondaryColor = themeTertiary,
+            tertiaryColor = themePrimary,
           )
 
           BoxWithConstraints(
@@ -499,8 +522,27 @@ fun MainScreen(
                 horizontalAlignment = clockHorizontalAlign,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
               ) {
+                if (cfg.showGreetingWidget) {
+                  val greetingPrefix = when (now.hour) {
+                    in 5..11 -> "Good morning"
+                    in 12..16 -> "Good afternoon"
+                    in 17..21 -> "Good evening"
+                    else -> "Good night"
+                  }
+                  val nameSuffix = cfg.userDisplayName.trim().takeIf { it.isNotEmpty() }?.let { ", $it" }.orEmpty()
+                  Text(
+                    text = "$greetingPrefix$nameSuffix",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                    color = themePrimary,
+                  )
+                }
                 if (cfg.showClockWidget) {
-                  val timePattern = if (cfg.clock24Hour) "HH:mm" else "h:mm a"
+                  val timePattern = when {
+                    cfg.clock24Hour && cfg.showClockSeconds -> "HH:mm:ss"
+                    cfg.clock24Hour -> "HH:mm"
+                    cfg.showClockSeconds -> "h:mm:ss a"
+                    else -> "h:mm a"
+                  }
                   Text(
                     text = now.format(DateTimeFormatter.ofPattern(timePattern)),
                     style = MaterialTheme.typography.displayMedium.copy(
@@ -587,11 +629,15 @@ fun MainScreen(
 
               if (cfg.showCommandBar) {
                 GlowingCommandBar(
-                prompt = uiState.prompt,
-                isAgentActive = isAgentActive,
-                highContrast = cfg.highContrastMode,
-                fontFamily = fontFamily,
-                onPromptChange = viewModel::onPromptChange,
+                  prompt = uiState.prompt,
+                  isAgentActive = isAgentActive,
+                  highContrast = cfg.highContrastMode,
+                  fontFamily = fontFamily,
+                  barCornerDp = cfg.commandBarStyle.cornerDp,
+                  primaryColor = themePrimary,
+                  secondaryColor = themeSecondary,
+                  tertiaryColor = themeTertiary,
+                  onPromptChange = viewModel::onPromptChange,
                 onSubmit = {
                   triggerHaptic()
                   viewModel.submitPrompt()
@@ -967,6 +1013,7 @@ fun MainScreen(
             showSearch = cfg.showDrawerSearch,
             columnsCount = cfg.drawerColumns,
             sortOrder = cfg.drawerSortOrder,
+            autoLaunchSingle = cfg.drawerAutoLaunch,
             monochrome = cfg.monochromeIcons,
             iconSize = (if (cfg.largeTouchTargets) cfg.iconSize.dp + 8 else cfg.iconSize.dp).dp,
             iconShape = appIconShape,
@@ -1111,6 +1158,9 @@ private fun AdiAmbientBackground(
   reduceMotion: Boolean,
   highContrast: Boolean,
   ultraLowPower: Boolean = false,
+  primaryColor: Color = AccentBlue,
+  secondaryColor: Color = AccentViolet,
+  tertiaryColor: Color = AccentCyan,
 ) {
   val staticMode = reduceMotion || ultraLowPower
   val phase: Float
@@ -1194,7 +1244,7 @@ private fun AdiAmbientBackground(
         drawCircle(
           brush = Brush.radialGradient(
             colors = listOf(
-              AccentBlue.copy(alpha = (0.30f * activeBoost).coerceAtMost(0.5f)),
+              primaryColor.copy(alpha = (0.30f * activeBoost).coerceAtMost(0.5f)),
               Color.Transparent,
             ),
             center = orb1Center,
@@ -1211,7 +1261,7 @@ private fun AdiAmbientBackground(
         drawCircle(
           brush = Brush.radialGradient(
             colors = listOf(
-              AccentViolet.copy(alpha = (0.24f * activeBoost).coerceAtMost(0.45f)),
+              secondaryColor.copy(alpha = (0.24f * activeBoost).coerceAtMost(0.45f)),
               Color.Transparent,
             ),
             center = orb2Center,
@@ -1228,7 +1278,7 @@ private fun AdiAmbientBackground(
         drawCircle(
           brush = Brush.radialGradient(
             colors = listOf(
-              AccentCyan.copy(alpha = 0.16f),
+              tertiaryColor.copy(alpha = 0.16f),
               Color.Transparent,
             ),
             center = orb3Center,
@@ -1286,6 +1336,10 @@ private fun GlowingCommandBar(
   isAgentActive: Boolean,
   highContrast: Boolean,
   fontFamily: FontFamily,
+  barCornerDp: Int = 26,
+  primaryColor: Color = AccentCyan,
+  secondaryColor: Color = AccentBlue,
+  tertiaryColor: Color = AccentViolet,
   onPromptChange: (String) -> Unit,
   onSubmit: () -> Unit,
   onVoiceClick: () -> Unit,
@@ -1293,11 +1347,11 @@ private fun GlowingCommandBar(
   val borderBrush = Brush.linearGradient(
     colors = when {
       highContrast -> listOf(Color.White, Color.White)
-      isAgentActive -> listOf(AccentCyan, AccentViolet, AccentBlue)
+      isAgentActive -> listOf(primaryColor, tertiaryColor, secondaryColor)
       else -> listOf(
-        AccentBlue.copy(alpha = 0.65f),
-        AccentViolet.copy(alpha = 0.45f),
-        AccentCyan.copy(alpha = 0.65f),
+        secondaryColor.copy(alpha = 0.65f),
+        tertiaryColor.copy(alpha = 0.45f),
+        primaryColor.copy(alpha = 0.65f),
       )
     },
   )
@@ -1307,7 +1361,7 @@ private fun GlowingCommandBar(
     onValueChange = onPromptChange,
     modifier = Modifier
       .fillMaxWidth()
-      .border(width = 1.2.dp, brush = borderBrush, shape = RoundedCornerShape(26.dp)),
+      .border(width = 1.2.dp, brush = borderBrush, shape = RoundedCornerShape(barCornerDp.dp)),
     textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = fontFamily, color = Color.White),
     placeholder = {
       Text(
@@ -1318,7 +1372,7 @@ private fun GlowingCommandBar(
       )
     },
     singleLine = true,
-    shape = RoundedCornerShape(26.dp),
+    shape = RoundedCornerShape(barCornerDp.dp),
     colors = OutlinedTextFieldDefaults.colors(
       focusedTextColor = Color.White,
       unfocusedTextColor = Color.White,
@@ -1572,6 +1626,7 @@ private fun AppDrawerSheet(
   showSearch: Boolean = true,
   columnsCount: Int = 0,
   sortOrder: AdiDrawerSort = AdiDrawerSort.A_Z,
+  autoLaunchSingle: Boolean = false,
   monochrome: Boolean = false,
   iconSize: Dp,
   iconShape: Shape,
@@ -1601,6 +1656,12 @@ private fun AppDrawerSheet(
 
   val letters = remember(filtered) {
     filtered.mapNotNull { it.label.firstOrNull()?.uppercaseChar() }.distinct()
+  }
+
+  LaunchedEffect(query, filtered, autoLaunchSingle) {
+    if (autoLaunchSingle && query.trim().length >= 2 && filtered.size == 1) {
+      onAppClick(filtered.first())
+    }
   }
 
   Column(
