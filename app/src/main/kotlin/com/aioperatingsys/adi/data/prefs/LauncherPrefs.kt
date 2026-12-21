@@ -91,6 +91,9 @@ data class LauncherCustomization(
   val showDockLabels: Boolean = true,
   val showGreetingWidget: Boolean = true,
   val showGlanceWidget: Boolean = true,
+  val showWeatherWidget: Boolean = true,
+  val weatherCity: String = "New Delhi",
+  val weatherCelsius: Boolean = true,
   val customWidgetText: String = "",
   val userDisplayName: String = "",
   val clock24Hour: Boolean = true,
@@ -189,6 +192,9 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       showDockLabels = prefs.getBoolean(KEY_SHOW_DOCK_LABELS, true),
       showGreetingWidget = prefs.getBoolean(KEY_SHOW_GREETING, true),
       showGlanceWidget = prefs.getBoolean(KEY_SHOW_GLANCE, true),
+      showWeatherWidget = prefs.getBoolean(KEY_SHOW_WEATHER, true),
+      weatherCity = prefs.getString(KEY_WEATHER_CITY, "New Delhi").orEmpty(),
+      weatherCelsius = prefs.getBoolean(KEY_WEATHER_CELSIUS, true),
       customWidgetText = prefs.getString(KEY_CUSTOM_WIDGET_TEXT, "").orEmpty(),
       userDisplayName = prefs.getString(KEY_USER_DISPLAY_NAME, "").orEmpty(),
       clock24Hour = prefs.getBoolean(KEY_CLOCK_24H, true),
@@ -252,6 +258,9 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       .putBoolean(KEY_SHOW_DOCK_LABELS, config.showDockLabels)
       .putBoolean(KEY_SHOW_GREETING, config.showGreetingWidget)
       .putBoolean(KEY_SHOW_GLANCE, config.showGlanceWidget)
+      .putBoolean(KEY_SHOW_WEATHER, config.showWeatherWidget)
+      .putString(KEY_WEATHER_CITY, config.weatherCity.trim())
+      .putBoolean(KEY_WEATHER_CELSIUS, config.weatherCelsius)
       .putString(KEY_CUSTOM_WIDGET_TEXT, config.customWidgetText.trim())
       .putString(KEY_USER_DISPLAY_NAME, config.userDisplayName.trim())
       .putBoolean(KEY_CLOCK_24H, config.clock24Hour)
@@ -314,6 +323,9 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     private const val KEY_SHOW_DOCK_LABELS = "show_dock_labels"
     private const val KEY_SHOW_GREETING = "show_greeting"
     private const val KEY_SHOW_GLANCE = "show_glance"
+    private const val KEY_SHOW_WEATHER = "show_weather"
+    private const val KEY_WEATHER_CITY = "weather_city"
+    private const val KEY_WEATHER_CELSIUS = "weather_celsius"
     private const val KEY_CUSTOM_WIDGET_TEXT = "custom_widget_text"
     private const val KEY_USER_DISPLAY_NAME = "user_display_name"
     private const val KEY_CLOCK_24H = "clock_24h"

@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.5.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.5.0.apk",
-  "changelog": "Vertical List layout mode, Layout Lock, Custom Dock Size (3–6), Smart Glance widget, Custom widget text, Unit Conversions in search (km/mi, C/F, kg/lb), Simple Mode for older users, Notification count badge, Daily launch limit, Animation Speed, and JSON Settings Restore!"
+  "versionCode": 9,
+  "versionName": "1.6.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.6.0.apk",
+  "changelog": "Small live Weather pill right beside the clock (free Open-Meteo, 30m cache, custom city, °C/°F) + explicit 12-Hour / 24-Hour clock format chips!"
 }

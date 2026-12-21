@@ -576,12 +576,54 @@ private fun AdiSettingsAppScreen(
                 checked = cfg.showClockWidget,
                 onCheckedChange = { v -> updateCfg { it.copy(showClockWidget = v) } },
               )
+              Text("Clock Format", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                  FilterChip(
+                    selected = !cfg.clock24Hour,
+                    onClick = { updateCfg { it.copy(clock24Hour = false) } },
+                    label = { Text("12-Hour") },
+                  )
+                }
+                item {
+                  FilterChip(
+                    selected = cfg.clock24Hour,
+                    onClick = { updateCfg { it.copy(clock24Hour = true) } },
+                    label = { Text("24-Hour") },
+                  )
+                }
+              }
               SettingsToggle(
-                title = "24-Hour Clock",
-                subtitle = "Use 14:30 instead of 2:30 PM",
-                checked = cfg.clock24Hour,
-                onCheckedChange = { v -> updateCfg { it.copy(clock24Hour = v) } },
+                title = "Weather Widget Beside Clock",
+                subtitle = "Shows compact live temperature next to time (cached 30m)",
+                checked = cfg.showWeatherWidget,
+                onCheckedChange = { v -> updateCfg { it.copy(showWeatherWidget = v) } },
               )
+              if (cfg.showWeatherWidget) {
+                OutlinedTextField(
+                  value = cfg.weatherCity,
+                  onValueChange = { city -> updateCfg { it.copy(weatherCity = city.take(40)) } },
+                  label = { Text("Weather City") },
+                  singleLine = true,
+                  modifier = Modifier.fillMaxWidth(),
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  item {
+                    FilterChip(
+                      selected = cfg.weatherCelsius,
+                      onClick = { updateCfg { it.copy(weatherCelsius = true) } },
+                      label = { Text("°C (Celsius)") },
+                    )
+                  }
+                  item {
+                    FilterChip(
+                      selected = !cfg.weatherCelsius,
+                      onClick = { updateCfg { it.copy(weatherCelsius = false) } },
+                      label = { Text("°F (Fahrenheit)") },
+                    )
+                  }
+                }
+              }
               SettingsToggle(
                 title = "Show Seconds on Clock",
                 subtitle = "Displays live seconds (uses slightly more battery)",

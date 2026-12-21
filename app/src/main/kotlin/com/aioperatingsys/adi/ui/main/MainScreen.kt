@@ -150,6 +150,8 @@ import com.aioperatingsys.adi.data.prefs.AdiDrawerSort
 import com.aioperatingsys.adi.data.prefs.AdiHomeLayout
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
+import com.aioperatingsys.adi.data.weather.AdiWeatherRepository
+import com.aioperatingsys.adi.data.weather.WeatherSnapshot
 import com.aioperatingsys.adi.ui.settings.AdiSettingsActivity
 import com.aioperatingsys.adi.ui.settings.AdiSettingsSheet
 import com.aioperatingsys.adi.ui.settings.SettingsTab
@@ -210,6 +212,13 @@ fun MainScreen(
   var settingsSheetTab by remember { mutableStateOf<SettingsTab?>(null) }
   var contextMenuApp by remember { mutableStateOf<AppInfo?>(null) }
   var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+  var weather by remember { mutableStateOf<WeatherSnapshot?>(AdiWeatherRepository.loadCached(context)) }
+
+  LaunchedEffect(cfg.showWeatherWidget, cfg.weatherCity) {
+    if (cfg.showWeatherWidget) {
+      weather = AdiWeatherRepository.fetchIfStale(context, cfg.weatherCity)
+    }
+  }
 
   LaunchedEffect(cfg.welcomeSeen) {
     if (cfg.welcomeSeen && AdiUpdater.shouldRunAutoCheck(context)) {
@@ -545,13 +554,33 @@ fun MainScreen(
                     cfg.showClockSeconds -> "h:mm:ss a"
                     else -> "h:mm a"
                   }
-                  Text(
-                    text = now.format(DateTimeFormatter.ofPattern(timePattern)),
-                    style = MaterialTheme.typography.displayMedium.copy(
-                      fontWeight = if (cfg.boldClock) FontWeight.SemiBold else FontWeight.Light,
-                    ),
-                    color = Color.White,
-                  )
+                  Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  ) {
+                    Text(
+                      text = now.format(DateTimeFormatter.ofPattern(timePattern)),
+                      style = MaterialTheme.typography.displayMedium.copy(
+                        fontWeight = if (cfg.boldClock) FontWeight.SemiBold else FontWeight.Light,
+                      ),
+                      color = Color.White,
+                    )
+                    if (cfg.showWeatherWidget && weather != null) {
+                      Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = surfaceFill,
+                        border = BorderStroke(1.dp, surfaceBorder),
+                        modifier = Modifier.padding(bottom = 10.dp),
+                      ) {
+                        Text(
+                          text = weather!!.formatCompact(cfg.weatherCelsius),
+                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                          color = themePrimary,
+                          modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
+                      }
+                    }
+                  }
                   Text(
                     text = now.format(DateTimeFormatter.ofPattern("EEE, MMM d")),
                     style = MaterialTheme.typography.bodyMedium,
