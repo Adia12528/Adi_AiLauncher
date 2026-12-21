@@ -145,6 +145,9 @@ import com.aioperatingsys.adi.data.prefs.LauncherCustomization
 import com.aioperatingsys.adi.ui.settings.AdiSettingsActivity
 import com.aioperatingsys.adi.ui.settings.AdiSettingsSheet
 import com.aioperatingsys.adi.ui.settings.SettingsTab
+import com.aioperatingsys.adi.update.AdiUpdater
+import com.aioperatingsys.adi.update.AppUpdateInfo
+import com.aioperatingsys.adi.update.UpdateCheckResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
@@ -198,6 +201,16 @@ fun MainScreen(
   var showHomeHoldMenu by remember { mutableStateOf(false) }
   var settingsSheetTab by remember { mutableStateOf<SettingsTab?>(null) }
   var contextMenuApp by remember { mutableStateOf<AppInfo?>(null) }
+  var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+  LaunchedEffect(cfg.welcomeSeen) {
+    if (cfg.welcomeSeen && AdiUpdater.shouldRunAutoCheck(context)) {
+      val result = AdiUpdater.checkForUpdate(context)
+      if (result is UpdateCheckResult.Available) {
+        availableUpdate = result.info
+      }
+    }
+  }
 
   val voiceWakeManager = remember(context) {
     AdiVoiceWakeManager(
@@ -667,6 +680,47 @@ fun MainScreen(
                         viewModel.submitPrompt(suggestion)
                       },
                     )
+                  }
+                }
+              }
+
+              availableUpdate?.let { update ->
+                Card(
+                  onClick = {
+                    context.startActivity(Intent(context, AdiSettingsActivity::class.java))
+                  },
+                  modifier = Modifier.fillMaxWidth(),
+                  shape = RoundedCornerShape(16.dp),
+                  colors = CardDefaults.cardColors(containerColor = Color(0x401D2B4A)),
+                  border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.65f)),
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                  ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                      Text(
+                        text = "Update available: v${update.versionName}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = AccentCyan,
+                      )
+                      Text(
+                        text = "Tap to download & install from Adi Settings",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
+                      )
+                    }
+                    IconButton(onClick = { availableUpdate = null }) {
+                      Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss update notice",
+                        tint = SubtleText,
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
                   }
                 }
               }

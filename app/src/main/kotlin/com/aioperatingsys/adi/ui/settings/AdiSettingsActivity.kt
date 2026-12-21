@@ -42,6 +42,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -82,6 +83,8 @@ import com.aioperatingsys.adi.data.prefs.LauncherPrefsStore
 import com.aioperatingsys.adi.data.prefs.SecureKeyStore
 import com.aioperatingsys.adi.diagnostics.AdiErrorGuard
 import com.aioperatingsys.adi.ui.main.MainScreenViewModel
+import com.aioperatingsys.adi.update.AdiUpdater
+import com.aioperatingsys.adi.update.UpdateCheckResult
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -134,6 +137,11 @@ private fun AdiSettingsAppScreen(
   val lifecycleOwner = LocalLifecycleOwner.current
   val scope = rememberCoroutineScope()
   val errorRecords by AdiErrorGuard.records.collectAsState()
+  var updateStatus by remember { mutableStateOf<UpdateCheckResult?>(null) }
+  var isCheckingUpdate by remember { mutableStateOf(false) }
+  var downloadProgress by remember { mutableStateOf<Float?>(null) }
+  val currentVersionName = remember { AdiUpdater.getCurrentVersionName(context) }
+  val currentVersionCode = remember { AdiUpdater.getCurrentVersionCode(context) }
 
   var cfg by remember { mutableStateOf(prefsStore.load()) }
   var searchQuery by remember { mutableStateOf("") }
@@ -250,7 +258,7 @@ private fun AdiSettingsAppScreen(
 
       Spacer(modifier = Modifier.height(8.dp))
 
-      val quickFilters = listOf("All" to "", "AI" to "ai", "Battery" to "battery", "Voice" to "voice", "Widgets" to "widget", "Errors" to "error", "Permissions" to "permission")
+      val quickFilters = listOf("All" to "", "AI" to "ai", "Battery" to "battery", "Voice" to "voice", "Updates" to "update", "Errors" to "error", "Widgets" to "widget", "Permissions" to "permission")
       LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(quickFilters) { (label, queryVal) ->
           FilterChip(
@@ -759,6 +767,128 @@ private fun AdiSettingsAppScreen(
                 ) {
                   Text("Clear Error Logs")
                 }
+              }
+            }
+          }
+        }
+
+        // 8b. In-App Auto-Updater (GitHub-backed)
+        if (matches("update", "version", "upgrade", "download", "latest", "release")) {
+          item {
+            SettingsCard("App Updates") {
+              Text(
+                text = "Installed: v$currentVersionName (build $currentVersionCode)",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+              )
+              Text(
+                text = "Adi checks GitHub automatically (every 12h) for new releases so pushed updates arrive right inside the app.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB7C4E0),
+              )
+              when (val status = updateStatus) {
+                is UpdateCheckResult.Available -> {
+                  Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0x285EEAD4),
+                    border = BorderStroke(1.dp, Color(0x665EEAD4)),
+                  ) {
+                    Column(
+                      modifier = Modifier.padding(12.dp),
+                      verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      Text(
+                        text = "Update available: v${status.info.versionName} (build ${status.info.versionCode})",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFF5EEAD4),
+                      )
+                      if (status.info.changelog.isNotBlank()) {
+                        Text(
+                          text = status.info.changelog,
+                          style = MaterialTheme.typography.bodySmall,
+                          color = Color.White,
+                        )
+                      }
+                      downloadProgress?.let { progress ->
+                        LinearProgressIndicator(
+                          progress = { progress },
+                          modifier = Modifier.fillMaxWidth(),
+                          color = Color(0xFF5EEAD4),
+                        )
+                        Text(
+                          text = "Downloading… ${(progress * 100).toInt()}%",
+                          style = MaterialTheme.typography.labelSmall,
+                          color = Color(0xFFB7C4E0),
+                        )
+                      }
+                      Button(
+                        onClick = {
+                          if (downloadProgress != null) return@Button
+                          downloadProgress = 0f
+                          scope.launch {
+                            val result = AdiUpdater.downloadApk(
+                              context = context,
+                              apkUrl = status.info.apkUrl,
+                              onProgress = { p -> downloadProgress = p },
+                            )
+                            downloadProgress = null
+                            result.fold(
+                              onSuccess = { apk ->
+                                val launched = AdiUpdater.launchInstaller(context, apk)
+                                if (!launched) {
+                                  Toast.makeText(
+                                    context,
+                                    "Allow 'Install unknown apps' for Adi, then tap Download & Install again.",
+                                    Toast.LENGTH_LONG,
+                                  ).show()
+                                }
+                              },
+                              onFailure = { err ->
+                                Toast.makeText(
+                                  context,
+                                  "Download failed: ${err.message}",
+                                  Toast.LENGTH_LONG,
+                                ).show()
+                              },
+                            )
+                          }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                      ) {
+                        Text(if (downloadProgress != null) "Downloading…" else "Download & Install Update")
+                      }
+                    }
+                  }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                  Text(
+                    text = "You're up to date (v${status.currentVersionName}).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF5EEAD4),
+                  )
+                }
+                is UpdateCheckResult.Error -> {
+                  Text(
+                    text = "Check failed: ${status.message}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFF8A80),
+                  )
+                }
+                null -> Unit
+              }
+              OutlinedButton(
+                onClick = {
+                  if (isCheckingUpdate) return@OutlinedButton
+                  isCheckingUpdate = true
+                  scope.launch {
+                    updateStatus = AdiUpdater.checkForUpdate(context)
+                    isCheckingUpdate = false
+                  }
+                },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text(if (isCheckingUpdate) "Checking…" else "Check for Updates")
               }
             }
           }
