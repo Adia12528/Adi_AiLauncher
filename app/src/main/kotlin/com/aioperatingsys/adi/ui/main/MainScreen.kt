@@ -143,9 +143,11 @@ import com.aioperatingsys.adi.ai.voice.WakeState
 import com.aioperatingsys.adi.data.apps.AppCategory
 import com.aioperatingsys.adi.data.apps.AppInfo
 import com.aioperatingsys.adi.data.prefs.AdiAccentTheme
+import com.aioperatingsys.adi.data.prefs.AdiAnimSpeed
 import com.aioperatingsys.adi.data.prefs.AdiBarStyle
 import com.aioperatingsys.adi.data.prefs.AdiClockAlignment
 import com.aioperatingsys.adi.data.prefs.AdiDrawerSort
+import com.aioperatingsys.adi.data.prefs.AdiHomeLayout
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
 import com.aioperatingsys.adi.ui.settings.AdiSettingsActivity
@@ -373,7 +375,7 @@ fun MainScreen(
     AdiAccentTheme.MONO -> Triple(Color(0xFFE5E7EB), Color(0xFF9CA3AF), Color(0xFF6B7280))
   }
 
-  val effectiveReduceMotion = cfg.reduceMotion || uiState.isLowPowerActive
+  val effectiveReduceMotion = cfg.reduceMotion || uiState.isLowPowerActive || cfg.animationSpeed == AdiAnimSpeed.OFF
 
   val isAgentActive = uiState.orchestratorState is OrchestratorState.Planning ||
     uiState.orchestratorState is OrchestratorState.Running
@@ -566,12 +568,34 @@ fun MainScreen(
                     val agentLabel = if (uiState.isAccessibilityEnabled) "Agent On" else "Agent Off"
                     val focusLabel = if (cfg.focusModeEnabled) " • Focus" else ""
                     val ecoLabel = if (uiState.isLowPowerActive) " • Eco" else ""
+                    val notifBadge = if (cfg.showNotificationBadge && uiState.notifications.isNotEmpty()) {
+                      " • ${uiState.notifications.size} new"
+                    } else {
+                      ""
+                    }
                     Text(
-                      text = "${uiState.batteryPercent}%$chargeLabel • $agentLabel$focusLabel$ecoLabel",
+                      text = "${uiState.batteryPercent}%$chargeLabel • $agentLabel$focusLabel$ecoLabel$notifBadge",
                       style = MaterialTheme.typography.labelSmall,
-                      color = if (uiState.isLowPowerActive || cfg.focusModeEnabled || uiState.isAccessibilityEnabled) AccentCyan else SubtleText,
+                      color = if (uiState.isLowPowerActive || cfg.focusModeEnabled || uiState.isAccessibilityEnabled) themePrimary else SubtleText,
                       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
+                  }
+                }
+                if (cfg.showGlanceWidget) {
+                  Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = surfaceFill,
+                    border = BorderStroke(1.dp, surfaceBorder),
+                  ) {
+                    val limitNote = if (cfg.dailyLaunchLimit > 0) "/${cfg.dailyLaunchLimit}" else ""
+                    val customLine = cfg.customWidgetText.trim()
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                      Text(
+                        text = if (customLine.isNotEmpty()) customLine else "At a Glance • ${uiState.todayLaunchCount}$limitNote launches today",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                      )
+                    }
                   }
                 }
               }
@@ -857,38 +881,93 @@ fun MainScreen(
             ) {
               val quickApps = uiState.quickApps
               if (cfg.showPinnedDockWidget && quickApps.isNotEmpty()) {
-                Surface(
-                  modifier = Modifier.fillMaxWidth(),
-                  shape = RoundedCornerShape(24.dp),
-                  color = if (cfg.highContrastMode) HighContrastFill else Color(0x1EFFFFFF),
-                  border = BorderStroke(1.dp, surfaceBorder),
-                ) {
-                  Row(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .padding(horizontal = 8.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                val iconSize = (if (cfg.largeTouchTargets) cfg.iconSize.dp + 8 else cfg.iconSize.dp).dp
+                if (cfg.homeLayoutMode == AdiHomeLayout.VERTICAL_LIST) {
+                  Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (cfg.highContrastMode) HighContrastFill else Color(0x1EFFFFFF),
+                    border = BorderStroke(1.dp, surfaceBorder),
                   ) {
-                    val iconSize = (if (cfg.largeTouchTargets) cfg.iconSize.dp + 8 else cfg.iconSize.dp).dp
-                    quickApps.forEach { app ->
-                      AppGridItem(
-                        app = app,
-                        iconSize = iconSize,
-                        iconShape = appIconShape,
-                        textOnly = cfg.minimalistTextMode,
-                        showLabel = cfg.showDockLabels,
-                        monochrome = cfg.monochromeIcons,
-                        labelColor = Color.White,
-                        onClick = {
-                          triggerHaptic()
-                          viewModel.launchApp(app)
-                        },
-                        onLongClick = {
-                          triggerHaptic()
-                          contextMenuApp = app
-                        },
-                        modifier = Modifier.width(if (cfg.largeTouchTargets) 80.dp else 72.dp),
-                      )
+                    Column(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                      verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      quickApps.forEach { app ->
+                        Row(
+                          modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .combinedClickable(
+                              onClick = {
+                                triggerHaptic()
+                                viewModel.launchApp(app)
+                              },
+                              onLongClick = {
+                                triggerHaptic()
+                                contextMenuApp = app
+                              },
+                            )
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                          if (!cfg.minimalistTextMode && app.iconBitmap != null) {
+                            Image(
+                              bitmap = app.iconBitmap,
+                              contentDescription = app.label,
+                              colorFilter = if (cfg.monochromeIcons) MonochromeFilter else null,
+                              modifier = Modifier
+                                .size((iconSize.value * 0.72f).dp)
+                                .clip(appIconShape),
+                            )
+                          }
+                          Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                      }
+                    }
+                  }
+                } else {
+                  Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (cfg.highContrastMode) HighContrastFill else Color(0x1EFFFFFF),
+                    border = BorderStroke(1.dp, surfaceBorder),
+                  ) {
+                    Row(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                      horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                      quickApps.forEach { app ->
+                        AppGridItem(
+                          app = app,
+                          iconSize = iconSize,
+                          iconShape = appIconShape,
+                          textOnly = cfg.minimalistTextMode,
+                          showLabel = cfg.showDockLabels,
+                          monochrome = cfg.monochromeIcons,
+                          labelColor = Color.White,
+                          onClick = {
+                            triggerHaptic()
+                            viewModel.launchApp(app)
+                          },
+                          onLongClick = {
+                            triggerHaptic()
+                            contextMenuApp = app
+                          },
+                          modifier = Modifier.width(if (cfg.largeTouchTargets) 72.dp else 64.dp),
+                        )
+                      }
                     }
                   }
                 }

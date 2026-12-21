@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.4.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.4.0.apk",
-  "changelog": "5 Accent Themes (Aurora, Emerald, Sunset, Ocean, Mono), Time-of-Day Greeting with your name, Command Bar style (Pill/Rounded/Minimal), Show Seconds on Clock, and Drawer Auto-Launch single match!"
+  "versionCode": 8,
+  "versionName": "1.5.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.5.0.apk",
+  "changelog": "Vertical List layout mode, Layout Lock, Custom Dock Size (3–6), Smart Glance widget, Custom widget text, Unit Conversions in search (km/mi, C/F, kg/lb), Simple Mode for older users, Notification count badge, Daily launch limit, Animation Speed, and JSON Settings Restore!"
 }

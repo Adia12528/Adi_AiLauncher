@@ -103,8 +103,9 @@ class LocalIntentRouter {
         return LocalRouteResult.OpenAdiSettings
     }
 
-    // Quick math evaluation (offline, <1ms)
+    // Quick math & unit conversions (offline, <1ms)
     evaluateQuickMath(trimmed)?.let { return LocalRouteResult.QuickCalc(trimmed, it) }
+    evaluateUnitConversion(trimmed)?.let { return LocalRouteResult.QuickCalc(trimmed, it) }
 
     // Multi-step indicators always escalate to Gemini planner
     val multiStepMarkers = listOf(" and ", " then ", ",", " after ", " summarize ", " message ", " send ")
@@ -223,6 +224,29 @@ class LocalIntentRouter {
     return formatNumber(result)
   }
 
+  fun evaluateUnitConversion(input: String): String? {
+    val match = UNIT_REGEX.matchEntire(input.trim()) ?: return null
+    val value = match.groupValues[1].toDoubleOrNull() ?: return null
+    val from = match.groupValues[2].lowercase()
+    val to = match.groupValues[3].lowercase()
+    val converted = when (from to to) {
+      "km" to "mi", "km" to "miles", "km" to "mile" -> value * 0.621371 to "mi"
+      "mi" to "km", "miles" to "km", "mile" to "km" -> value * 1.60934 to "km"
+      "m" to "ft", "m" to "feet" -> value * 3.28084 to "ft"
+      "ft" to "cm", "feet" to "cm" -> value * 30.48 to "cm"
+      "cm" to "in", "cm" to "inches" -> value / 2.54 to "in"
+      "in" to "cm", "inches" to "cm" -> value * 2.54 to "cm"
+      "kg" to "lb", "kg" to "lbs" -> value * 2.20462 to "lb"
+      "lb" to "kg", "lbs" to "kg" -> value * 0.453592 to "kg"
+      "c" to "f" -> ((value * 9.0 / 5.0) + 32.0) to "°F"
+      "f" to "c" -> ((value - 32.0) * 5.0 / 9.0) to "°C"
+      "h" to "min", "hr" to "min", "hrs" to "min", "hour" to "min", "hours" to "min" -> value * 60.0 to "min"
+      "min" to "sec", "mins" to "sec" -> value * 60.0 to "sec"
+      else -> return null
+    }
+    return "${formatNumber(converted.first)} ${converted.second}"
+  }
+
   private fun formatNumber(value: Double): String {
     val rounded = if (value % 1.0 == 0.0) value.toLong().toString() else "%.4f".format(java.util.Locale.US, value).trimEnd('0').trimEnd('.')
     return rounded
@@ -240,5 +264,6 @@ class LocalIntentRouter {
     private val ALARM_REGEX = Regex("""\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""")
     private val SIMPLE_CALC_REGEX = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([+\-*xX×/÷])\s*(-?\d+(?:\.\d+)?)\s*$""")
     private val PERCENT_REGEX = Regex("""^\s*(\d+(?:\.\d+)?)\s*%\s*of\s*(-?\d+(?:\.\d+)?)\s*$""", RegexOption.IGNORE_CASE)
+    private val UNIT_REGEX = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*(km|mi|miles?|m|ft|feet|cm|in|inches|kg|lbs?|c|f|hrs?|hours?|h|mins?)\s+(?:to|in)\s+(km|mi|miles?|m|ft|feet|cm|in|inches|kg|lbs?|c|f|min|sec)\s*$""", RegexOption.IGNORE_CASE)
   }
 }

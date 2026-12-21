@@ -162,5 +162,11 @@ class LocalIntentRouterTest {
     val morning = router.route("normal mode", sampleApps)
     assertTrue(morning is LocalRouteResult.RunRoutine)
     assertEquals("normal_mode", (morning as LocalRouteResult.RunRoutine).name)
+
+    // Unit conversions
+    assertEquals("6.2137 mi", router.evaluateUnitConversion("10 km to miles"))
+    assertEquals("37.7778 °C", router.evaluateUnitConversion("100 f to c"))
+    assertEquals("11.0231 lb", router.evaluateUnitConversion("5 kg to lb"))
+    assertEquals("120 min", router.evaluateUnitConversion("2 hours to min"))
   }
 }

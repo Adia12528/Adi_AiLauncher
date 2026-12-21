@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -76,11 +77,13 @@ import com.aioperatingsys.adi.agent.accessibility.AdiAccessibilityService
 import com.aioperatingsys.adi.agent.notifications.AdiNotificationListenerService
 import com.aioperatingsys.adi.data.prefs.AdiAccentTheme
 import com.aioperatingsys.adi.data.prefs.AdiAiMode
+import com.aioperatingsys.adi.data.prefs.AdiAnimSpeed
 import com.aioperatingsys.adi.data.prefs.AdiBarStyle
 import com.aioperatingsys.adi.data.prefs.AdiClockAlignment
 import com.aioperatingsys.adi.data.prefs.AdiDrawerSort
 import com.aioperatingsys.adi.data.prefs.AdiFontStyle
 import com.aioperatingsys.adi.data.prefs.AdiGeminiModel
+import com.aioperatingsys.adi.data.prefs.AdiHomeLayout
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
 import com.aioperatingsys.adi.data.prefs.AdiIconSize
 import com.aioperatingsys.adi.data.prefs.AdiTextScale
@@ -147,6 +150,8 @@ private fun AdiSettingsAppScreen(
   var isCheckingUpdate by remember { mutableStateOf(false) }
   var downloadProgress by remember { mutableStateOf<Float?>(null) }
   var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
+  var showRestoreDialog by remember { mutableStateOf(false) }
+  var restoreJsonDraft by remember { mutableStateOf("") }
   val currentVersionName = remember { AdiUpdater.getCurrentVersionName(context) }
   val currentVersionCode = remember { AdiUpdater.getCurrentVersionCode(context) }
 
@@ -486,6 +491,16 @@ private fun AdiSettingsAppScreen(
                 checked = cfg.focusModeEnabled,
                 onCheckedChange = { v -> updateCfg { it.copy(focusModeEnabled = v) } },
               )
+              Text("Daily App Launch Limit (Wellbeing)", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf(0 to "Off", 25 to "25", 50 to "50", 100 to "100")) { (lim, lbl) ->
+                  FilterChip(
+                    selected = cfg.dailyLaunchLimit == lim,
+                    onClick = { updateCfg { it.copy(dailyLaunchLimit = lim) } },
+                    label = { Text(lbl) },
+                  )
+                }
+              }
               Text(
                 text = "Tip: Type \"note buy milk\", \"15% of 1200\", \"focus mode\", or \"battery saver\" directly in the Adi command bar — runs offline in <1ms.",
                 style = MaterialTheme.typography.bodySmall,
@@ -613,6 +628,53 @@ private fun AdiSettingsAppScreen(
                 subtitle = "Show battery %, charging & agent status",
                 checked = cfg.showSystemStatusWidget,
                 onCheckedChange = { v -> updateCfg { it.copy(showSystemStatusWidget = v) } },
+              )
+              SettingsToggle(
+                title = "Notification Count Badge",
+                subtitle = "Show unread count in home status pill",
+                checked = cfg.showNotificationBadge,
+                onCheckedChange = { v -> updateCfg { it.copy(showNotificationBadge = v) } },
+              )
+              SettingsToggle(
+                title = "Smart Glance Widget",
+                subtitle = "Show launches / custom note card at top",
+                checked = cfg.showGlanceWidget,
+                onCheckedChange = { v -> updateCfg { it.copy(showGlanceWidget = v) } },
+              )
+              if (cfg.showGlanceWidget) {
+                OutlinedTextField(
+                  value = cfg.customWidgetText,
+                  onValueChange = { txt -> updateCfg { it.copy(customWidgetText = txt.take(60)) } },
+                  label = { Text("Custom Glance / AI Widget Text") },
+                  singleLine = true,
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              }
+              Text("Home Layout Mode", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiHomeLayout.entries) { mode ->
+                  FilterChip(
+                    selected = cfg.homeLayoutMode == mode,
+                    onClick = { updateCfg { it.copy(homeLayoutMode = mode) } },
+                    label = { Text(mode.label) },
+                  )
+                }
+              }
+              Text("Pinned Dock Size", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf(3, 4, 5, 6)) { count ->
+                  FilterChip(
+                    selected = cfg.maxDockApps == count,
+                    onClick = { updateCfg { it.copy(maxDockApps = count) } },
+                    label = { Text("$count apps") },
+                  )
+                }
+              }
+              SettingsToggle(
+                title = "Lock Home Layout",
+                subtitle = "Prevent accidental pin, unpin, or hide changes",
+                checked = cfg.layoutLocked,
+                onCheckedChange = { v -> updateCfg { it.copy(layoutLocked = v) } },
               )
               SettingsToggle(
                 title = "Notification Peek Cards",
@@ -816,6 +878,38 @@ private fun AdiSettingsAppScreen(
               }
               SettingsToggle("High Contrast Mode", "Solid dark surfaces and crisp borders", cfg.highContrastMode) { v ->
                 updateCfg { it.copy(highContrastMode = v) }
+              }
+              SettingsToggle(
+                title = "Simple Mode (Older Users)",
+                subtitle = "1-tap large text, big icons, bold clock & high contrast",
+                checked = cfg.simpleMode,
+                onCheckedChange = { enabled ->
+                  updateCfg {
+                    if (enabled) {
+                      it.copy(
+                        simpleMode = true,
+                        textScale = AdiTextScale.LARGE,
+                        largeTouchTargets = true,
+                        highContrastMode = true,
+                        boldClock = true,
+                        showDockLabels = true,
+                        showDrawerLabels = true,
+                      )
+                    } else {
+                      it.copy(simpleMode = false)
+                    }
+                  }
+                },
+              )
+              Text("Animation Speed", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiAnimSpeed.entries) { spd ->
+                  FilterChip(
+                    selected = cfg.animationSpeed == spd,
+                    onClick = { updateCfg { it.copy(animationSpeed = spd) } },
+                    label = { Text(spd.label) },
+                  )
+                }
               }
               SettingsToggle("Large Touch Targets", "56dp icons & taller buttons", cfg.largeTouchTargets) { v ->
                 updateCfg { it.copy(largeTouchTargets = v) }
@@ -1158,6 +1252,12 @@ private fun AdiSettingsAppScreen(
                 Text("Export Settings Backup (JSON)")
               }
               OutlinedButton(
+                onClick = { showRestoreDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text("Restore Settings Backup (Paste JSON)")
+              }
+              OutlinedButton(
                 onClick = {
                   prefs.edit().remove("recent_prompts").apply()
                   Toast.makeText(context, "Recent prompts cleared", Toast.LENGTH_SHORT).show()
@@ -1193,6 +1293,58 @@ private fun AdiSettingsAppScreen(
         item { Spacer(modifier = Modifier.height(24.dp)) }
       }
     }
+  }
+
+  if (showRestoreDialog) {
+    AlertDialog(
+      onDismissRequest = { showRestoreDialog = false },
+      title = { Text("Restore Settings Backup") },
+      text = {
+        OutlinedTextField(
+          value = restoreJsonDraft,
+          onValueChange = { restoreJsonDraft = it },
+          label = { Text("Paste exported JSON backup") },
+          maxLines = 8,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            val res = runCatching {
+              val obj = org.json.JSONObject(restoreJsonDraft.trim())
+              updateCfg { cur ->
+                cur.copy(
+                  aiMode = AdiAiMode.entries.firstOrNull { it.name == obj.optString("aiMode") } ?: cur.aiMode,
+                  geminiModel = AdiGeminiModel.entries.firstOrNull { it.name == obj.optString("geminiModel") } ?: cur.geminiModel,
+                  fontStyle = AdiFontStyle.entries.firstOrNull { it.name == obj.optString("fontStyle") } ?: cur.fontStyle,
+                  textScale = AdiTextScale.entries.firstOrNull { it.name == obj.optString("textScale") } ?: cur.textScale,
+                  iconShape = AdiIconShape.entries.firstOrNull { it.name == obj.optString("iconShape") } ?: cur.iconShape,
+                  clock24Hour = obj.optBoolean("clock24Hour", cur.clock24Hour),
+                  boldClock = obj.optBoolean("boldClock", cur.boldClock),
+                  ultraLowPowerMode = obj.optBoolean("ultraLowPowerMode", cur.ultraLowPowerMode),
+                  focusModeEnabled = obj.optBoolean("focusModeEnabled", cur.focusModeEnabled),
+                  voiceWakeEnabled = obj.optBoolean("voiceWakeEnabled", cur.voiceWakeEnabled),
+                  voiceRepliesEnabled = obj.optBoolean("voiceRepliesEnabled", cur.voiceRepliesEnabled),
+                  doubleTapToLock = obj.optBoolean("doubleTapToLock", cur.doubleTapToLock),
+                  swipeDownNotifications = obj.optBoolean("swipeDownNotifications", cur.swipeDownNotifications),
+                  minimalistTextMode = obj.optBoolean("minimalistTextMode", cur.minimalistTextMode),
+                )
+              }
+            }
+            showRestoreDialog = false
+            Toast.makeText(
+              context,
+              if (res.isSuccess) "Backup restored!" else "Invalid JSON backup",
+              Toast.LENGTH_SHORT,
+            ).show()
+          },
+        ) { Text("Restore") }
+      },
+      dismissButton = {
+        TextButton(onClick = { showRestoreDialog = false }) { Text("Cancel") }
+      },
+    )
   }
 }
 

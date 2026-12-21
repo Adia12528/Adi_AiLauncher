@@ -65,6 +65,18 @@ enum class AdiBarStyle(val label: String, val cornerDp: Int) {
   SHARP("Minimal", 8),
 }
 
+enum class AdiHomeLayout(val label: String) {
+  CLASSIC("Dock"),
+  VERTICAL_LIST("Vertical List"),
+}
+
+enum class AdiAnimSpeed(val label: String, val factor: Float) {
+  FAST("Fast", 0.5f),
+  NORMAL("Normal", 1.0f),
+  RELAXED("Relaxed", 1.5f),
+  OFF("Off", 0f),
+}
+
 data class LauncherCustomization(
   // Widget & Home controls
   val showClockWidget: Boolean = true,
@@ -78,12 +90,21 @@ data class LauncherCustomization(
   val showSwipeHandle: Boolean = true,
   val showDockLabels: Boolean = true,
   val showGreetingWidget: Boolean = true,
+  val showGlanceWidget: Boolean = true,
+  val customWidgetText: String = "",
   val userDisplayName: String = "",
   val clock24Hour: Boolean = true,
   val showClockSeconds: Boolean = false,
   val clockAlignment: AdiClockAlignment = AdiClockAlignment.LEFT,
+  val homeLayoutMode: AdiHomeLayout = AdiHomeLayout.CLASSIC,
+  val layoutLocked: Boolean = false,
+  val maxDockApps: Int = 4,
+  val showNotificationBadge: Boolean = true,
+  val dailyLaunchLimit: Int = 0, // 0 = off
   val accentTheme: AdiAccentTheme = AdiAccentTheme.AURORA,
   val commandBarStyle: AdiBarStyle = AdiBarStyle.PILL,
+  val animationSpeed: AdiAnimSpeed = AdiAnimSpeed.NORMAL,
+  val simpleMode: Boolean = false,
   // Drawer controls
   val showDrawerCategories: Boolean = true,
   val showDrawerScrubber: Boolean = true,
@@ -153,6 +174,8 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     val drawerSortName = prefs.getString(KEY_DRAWER_SORT, AdiDrawerSort.A_Z.name)
     val accentThemeName = prefs.getString(KEY_ACCENT_THEME, AdiAccentTheme.AURORA.name)
     val barStyleName = prefs.getString(KEY_BAR_STYLE, AdiBarStyle.PILL.name)
+    val homeLayoutName = prefs.getString(KEY_HOME_LAYOUT, AdiHomeLayout.CLASSIC.name)
+    val animSpeedName = prefs.getString(KEY_ANIM_SPEED, AdiAnimSpeed.NORMAL.name)
     return LauncherCustomization(
       showClockWidget = prefs.getBoolean(KEY_WIDGET_CLOCK, true),
       showSystemStatusWidget = prefs.getBoolean(KEY_WIDGET_SYSTEM_STATUS, true),
@@ -165,12 +188,21 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       showSwipeHandle = prefs.getBoolean(KEY_SHOW_SWIPE_HANDLE, true),
       showDockLabels = prefs.getBoolean(KEY_SHOW_DOCK_LABELS, true),
       showGreetingWidget = prefs.getBoolean(KEY_SHOW_GREETING, true),
+      showGlanceWidget = prefs.getBoolean(KEY_SHOW_GLANCE, true),
+      customWidgetText = prefs.getString(KEY_CUSTOM_WIDGET_TEXT, "").orEmpty(),
       userDisplayName = prefs.getString(KEY_USER_DISPLAY_NAME, "").orEmpty(),
       clock24Hour = prefs.getBoolean(KEY_CLOCK_24H, true),
       showClockSeconds = prefs.getBoolean(KEY_CLOCK_SECONDS, false),
       clockAlignment = AdiClockAlignment.entries.firstOrNull { it.name == clockAlignName } ?: AdiClockAlignment.LEFT,
+      homeLayoutMode = AdiHomeLayout.entries.firstOrNull { it.name == homeLayoutName } ?: AdiHomeLayout.CLASSIC,
+      layoutLocked = prefs.getBoolean(KEY_LAYOUT_LOCKED, false),
+      maxDockApps = prefs.getInt(KEY_MAX_DOCK_APPS, 4).coerceIn(3, 6),
+      showNotificationBadge = prefs.getBoolean(KEY_SHOW_NOTIF_BADGE, true),
+      dailyLaunchLimit = prefs.getInt(KEY_DAILY_LAUNCH_LIMIT, 0).coerceIn(0, 500),
       accentTheme = AdiAccentTheme.entries.firstOrNull { it.name == accentThemeName } ?: AdiAccentTheme.AURORA,
       commandBarStyle = AdiBarStyle.entries.firstOrNull { it.name == barStyleName } ?: AdiBarStyle.PILL,
+      animationSpeed = AdiAnimSpeed.entries.firstOrNull { it.name == animSpeedName } ?: AdiAnimSpeed.NORMAL,
+      simpleMode = prefs.getBoolean(KEY_SIMPLE_MODE, false),
       showDrawerCategories = prefs.getBoolean(KEY_DRAWER_CATEGORIES, true),
       showDrawerScrubber = prefs.getBoolean(KEY_DRAWER_SCRUBBER, true),
       showDrawerLabels = prefs.getBoolean(KEY_DRAWER_LABELS, true),
@@ -219,12 +251,21 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       .putBoolean(KEY_SHOW_SWIPE_HANDLE, config.showSwipeHandle)
       .putBoolean(KEY_SHOW_DOCK_LABELS, config.showDockLabels)
       .putBoolean(KEY_SHOW_GREETING, config.showGreetingWidget)
+      .putBoolean(KEY_SHOW_GLANCE, config.showGlanceWidget)
+      .putString(KEY_CUSTOM_WIDGET_TEXT, config.customWidgetText.trim())
       .putString(KEY_USER_DISPLAY_NAME, config.userDisplayName.trim())
       .putBoolean(KEY_CLOCK_24H, config.clock24Hour)
       .putBoolean(KEY_CLOCK_SECONDS, config.showClockSeconds)
       .putString(KEY_CLOCK_ALIGN, config.clockAlignment.name)
+      .putString(KEY_HOME_LAYOUT, config.homeLayoutMode.name)
+      .putBoolean(KEY_LAYOUT_LOCKED, config.layoutLocked)
+      .putInt(KEY_MAX_DOCK_APPS, config.maxDockApps.coerceIn(3, 6))
+      .putBoolean(KEY_SHOW_NOTIF_BADGE, config.showNotificationBadge)
+      .putInt(KEY_DAILY_LAUNCH_LIMIT, config.dailyLaunchLimit.coerceIn(0, 500))
       .putString(KEY_ACCENT_THEME, config.accentTheme.name)
       .putString(KEY_BAR_STYLE, config.commandBarStyle.name)
+      .putString(KEY_ANIM_SPEED, config.animationSpeed.name)
+      .putBoolean(KEY_SIMPLE_MODE, config.simpleMode)
       .putBoolean(KEY_DRAWER_CATEGORIES, config.showDrawerCategories)
       .putBoolean(KEY_DRAWER_SCRUBBER, config.showDrawerScrubber)
       .putBoolean(KEY_DRAWER_LABELS, config.showDrawerLabels)
@@ -272,12 +313,21 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     private const val KEY_SHOW_SWIPE_HANDLE = "show_swipe_handle"
     private const val KEY_SHOW_DOCK_LABELS = "show_dock_labels"
     private const val KEY_SHOW_GREETING = "show_greeting"
+    private const val KEY_SHOW_GLANCE = "show_glance"
+    private const val KEY_CUSTOM_WIDGET_TEXT = "custom_widget_text"
     private const val KEY_USER_DISPLAY_NAME = "user_display_name"
     private const val KEY_CLOCK_24H = "clock_24h"
     private const val KEY_CLOCK_SECONDS = "clock_seconds"
     private const val KEY_CLOCK_ALIGN = "clock_alignment"
+    private const val KEY_HOME_LAYOUT = "home_layout"
+    private const val KEY_LAYOUT_LOCKED = "layout_locked"
+    private const val KEY_MAX_DOCK_APPS = "max_dock_apps"
+    private const val KEY_SHOW_NOTIF_BADGE = "show_notif_badge"
+    private const val KEY_DAILY_LAUNCH_LIMIT = "daily_launch_limit"
     private const val KEY_ACCENT_THEME = "accent_theme"
     private const val KEY_BAR_STYLE = "command_bar_style"
+    private const val KEY_ANIM_SPEED = "animation_speed"
+    private const val KEY_SIMPLE_MODE = "simple_mode"
     private const val KEY_DRAWER_CATEGORIES = "drawer_categories"
     private const val KEY_DRAWER_SCRUBBER = "drawer_scrubber"
     private const val KEY_DRAWER_LABELS = "drawer_labels"

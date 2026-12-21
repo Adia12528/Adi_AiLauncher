@@ -76,8 +76,9 @@ data class LauncherUiState(
 
   val quickApps: List<AppInfo>
     get() {
-      val pinned = visibleApps.filter { it.packageName in pinnedPackages }.take(4)
-      return pinned.ifEmpty { visibleApps.take(4) }
+      val maxCount = customization.maxDockApps.coerceIn(3, 6)
+      val pinned = visibleApps.filter { it.packageName in pinnedPackages }.take(maxCount)
+      return pinned.ifEmpty { visibleApps.take(maxCount) }
     }
 
   val isLowPowerActive: Boolean
@@ -343,13 +344,18 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   fun togglePinApp(app: AppInfo) {
+    if (_customization.value.layoutLocked) {
+      _statusMessage.value = "Home layout is locked. Unlock it in Adi Settings → Home."
+      return
+    }
+    val maxPins = _customization.value.maxDockApps.coerceIn(3, 6)
     val current = _pinnedPackages.value.toMutableSet()
     val added = if (app.packageName in current) {
       current.remove(app.packageName)
       false
     } else {
-      if (current.size >= 4) {
-        _statusMessage.value = "Up to 4 apps can be pinned. Long-press a pinned app to unpin."
+      if (current.size >= maxPins) {
+        _statusMessage.value = "Up to $maxPins apps can be pinned. Increase Dock Size in Adi Settings."
         return
       }
       current.add(app.packageName)
@@ -406,6 +412,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   fun toggleHideApp(app: AppInfo) {
+    if (_customization.value.layoutLocked) {
+      _statusMessage.value = "Home layout is locked. Unlock it in Adi Settings → Home."
+      return
+    }
     val current = _hiddenPackages.value.toMutableSet()
     val hidden = if (app.packageName in current) {
       current.remove(app.packageName)
@@ -472,10 +482,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     if (launched) {
       incrementTodayLaunchCount()
     }
-    _statusMessage.value = if (launched) {
-      "Launched ${app.label}"
-    } else {
-      "Could not launch ${app.label}"
+    val limit = _customization.value.dailyLaunchLimit
+    val countNow = _todayLaunchCount.value
+    _statusMessage.value = when {
+      !launched -> "Could not launch ${app.label}"
+      limit > 0 && countNow > limit -> "Launched ${app.label} • Daily limit reached ($countNow/$limit)"
+      else -> "Launched ${app.label}"
     }
     _prompt.value = ""
   }
