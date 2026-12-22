@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "2.4.1",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.4.1.apk",
-  "changelog": "Fixed accidental App Drawer opens while scrolling on Page 2 (Your Space). Swipe-up drawer & swipe-down notifications now only trigger from Page 1 (Focus Home)."
+  "versionCode": 17,
+  "versionName": "2.5.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.5.0.apk",
+  "changelog": "Spotlight-style Live Instant Answer Card (with 1-tap Copy) for math & unit conversions + Smart Daily Brief summary inside Your Space!"
 }

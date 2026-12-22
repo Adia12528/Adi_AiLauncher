@@ -317,6 +317,8 @@ fun AdiWorkspacePage(
   todayLaunchCount: Int,
   batteryPercent: Int,
   weatherText: String?,
+  weatherCondition: String? = null,
+  quickNotesCount: Int = 0,
   focusEnabled: Boolean = false,
   ecoEnabled: Boolean = false,
   voiceWakeEnabled: Boolean = false,
@@ -398,6 +400,18 @@ fun AdiWorkspacePage(
                 text = deviceStats,
                 style = MaterialTheme.typography.labelSmall,
                 color = accentColor.copy(alpha = 0.90f),
+              )
+            }
+            val briefParts = buildList {
+              if (!weatherCondition.isNullOrBlank()) add(weatherCondition)
+              if (quickNotesCount > 0) add("$quickNotesCount note${if (quickNotesCount == 1) "" else "s"} saved")
+              if (focusEnabled) add("Focus active")
+            }
+            if (briefParts.isNotEmpty()) {
+              Text(
+                text = "Brief: ${briefParts.joinToString(" • ")}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.85f),
               )
             }
           }

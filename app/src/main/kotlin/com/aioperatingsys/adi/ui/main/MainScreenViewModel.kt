@@ -198,6 +198,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
     val visible = aliasedApps.filterNot { it.packageName in hidden }
     val calcPreview = localRouter.evaluateQuickMath(base.prompt)
+      ?: localRouter.evaluateUnitConversion(base.prompt)
 
     LauncherUiState(
       prompt = base.prompt,

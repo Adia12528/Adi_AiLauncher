@@ -547,6 +547,8 @@ fun MainScreen(
                   todayLaunchCount = uiState.todayLaunchCount,
                   batteryPercent = uiState.batteryPercent,
                   weatherText = weather?.formatCompact(cfg.weatherCelsius),
+                  weatherCondition = weather?.condition,
+                  quickNotesCount = uiState.quickNotes.size,
                   focusEnabled = cfg.focusModeEnabled,
                   ecoEnabled = cfg.ultraLowPowerMode,
                   voiceWakeEnabled = cfg.voiceWakeEnabled,
@@ -784,6 +786,50 @@ fun MainScreen(
                   isReady = uiState.isAccessibilityEnabled && uiState.isAiReady,
                   isVoiceWakeActive = wakeState == WakeState.LISTENING_FOR_WAKE,
                 )
+              }
+
+              // Spotlight-style Live Instant Answer Card (math & unit conversions)
+              uiState.quickCalcPreview?.let { calcAnswer ->
+                Surface(
+                  modifier = Modifier.fillMaxWidth(),
+                  shape = RoundedCornerShape(20.dp),
+                  color = Color(0xD90D1526),
+                  border = BorderStroke(
+                    1.dp,
+                    Brush.linearGradient(listOf(themePrimary.copy(alpha = 0.85f), themeTertiary.copy(alpha = 0.55f))),
+                  ),
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = "Instant Answer • Offline",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = themePrimary,
+                      )
+                      Text(
+                        text = calcAnswer,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                      )
+                    }
+                    TextButton(
+                      onClick = {
+                        triggerHaptic()
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Adi Answer", calcAnswer))
+                        viewModel.setStatus("Copied \"$calcAnswer\"")
+                      },
+                    ) {
+                      Text("Copy", color = themePrimary)
+                    }
+                  }
+                }
               }
 
               if (cfg.showCommandBar) {
