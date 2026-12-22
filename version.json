@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "1.7.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v1.7.0.apk",
-  "changelog": "Tap weather pill to refresh live, time-based smart app suggestions, Rename any app (long-press), optional Quick Controls bar (Wi-Fi/BT/DND/Alarms/Display), and weather unit tests!"
+  "versionCode": 11,
+  "versionName": "2.0.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.0.0.apk",
+  "changelog": "Major v2.0.0 flagship redesign! Your REAL phone wallpaper shines through frosted glass, 2-page swipeable Home (Focus Home ↔ Your Space), Smart 2x2 bouncy App Folders with expanded glass overlays, and animated pill page indicator!"
 }

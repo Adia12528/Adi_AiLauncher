@@ -61,6 +61,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -213,6 +215,7 @@ fun MainScreen(
   var contextMenuApp by remember { mutableStateOf<AppInfo?>(null) }
   var renameTargetApp by remember { mutableStateOf<AppInfo?>(null) }
   var renameDraft by remember { mutableStateOf("") }
+  var expandedFolder by remember { mutableStateOf<Pair<AppCategory, List<AppInfo>>?>(null) }
   val uiScope = rememberCoroutineScope()
   var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
   var weather by remember { mutableStateOf<WeatherSnapshot?>(AdiWeatherRepository.loadCached(context)) }
@@ -505,11 +508,42 @@ fun MainScreen(
             reduceMotion = effectiveReduceMotion,
             highContrast = cfg.highContrastMode,
             ultraLowPower = uiState.isLowPowerActive,
+            useSystemWallpaper = cfg.useSystemWallpaper,
             primaryColor = themeSecondary,
             secondaryColor = themeTertiary,
             tertiaryColor = themePrimary,
           )
 
+          val pageCount = if (cfg.multiPageHome && cfg.showHomeFolders) 2 else 1
+          val pagerState = rememberPagerState(pageCount = { pageCount })
+
+          Box(modifier = Modifier.fillMaxSize()) {
+            HorizontalPager(
+              state = pagerState,
+              modifier = Modifier.fillMaxSize(),
+            ) { page ->
+              if (page == 1) {
+                AdiWorkspacePage(
+                  apps = uiState.visibleApps,
+                  iconShape = appIconShape,
+                  surfaceFill = if (cfg.highContrastMode) HighContrastFill else Color(0x360E1629),
+                  accentColor = themePrimary,
+                  monochromeFilter = if (cfg.monochromeIcons) MonochromeFilter else null,
+                  todayLaunchCount = uiState.todayLaunchCount,
+                  batteryPercent = uiState.batteryPercent,
+                  weatherText = weather?.formatCompact(cfg.weatherCelsius),
+                  onFolderClick = { cat, list ->
+                    triggerHaptic()
+                    expandedFolder = cat to list
+                  },
+                  onQuickAction = { action ->
+                    triggerHaptic()
+                    runCatching {
+                      context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                  },
+                )
+              } else {
           BoxWithConstraints(
             modifier = Modifier
               .fillMaxSize()
@@ -1112,6 +1146,21 @@ fun MainScreen(
               }
             }
           }
+              }
+            }
+
+            if (pageCount > 1) {
+              AdiPageIndicator(
+                pageCount = pageCount,
+                currentPage = pagerState.currentPage,
+                activeColor = themePrimary,
+                modifier = Modifier
+                  .align(Alignment.BottomCenter)
+                  .safeDrawingPadding()
+                  .padding(bottom = 2.dp),
+              )
+            }
+          }
         }
       }
       }
@@ -1266,6 +1315,25 @@ fun MainScreen(
         )
       }
 
+      expandedFolder?.let { (cat, folderApps) ->
+        ExpandedFolderDialog(
+          title = cat.title,
+          apps = folderApps,
+          iconShape = appIconShape,
+          monochromeFilter = if (cfg.monochromeIcons) MonochromeFilter else null,
+          onAppClick = { app ->
+            triggerHaptic()
+            expandedFolder = null
+            viewModel.launchApp(app)
+          },
+          onAppLongClick = { app ->
+            triggerHaptic()
+            contextMenuApp = app
+          },
+          onDismiss = { expandedFolder = null },
+        )
+      }
+
       renameTargetApp?.let { target ->
         AlertDialog(
           onDismissRequest = { renameTargetApp = null },
@@ -1370,6 +1438,7 @@ private fun AdiAmbientBackground(
   reduceMotion: Boolean,
   highContrast: Boolean,
   ultraLowPower: Boolean = false,
+  useSystemWallpaper: Boolean = true,
   primaryColor: Color = AccentBlue,
   secondaryColor: Color = AccentViolet,
   tertiaryColor: Color = AccentCyan,
@@ -1408,6 +1477,9 @@ private fun AdiAmbientBackground(
   val activeBoost = if (isAgentActive) 1.35f else 1f
   val bgBrush = when {
     ultraLowPower -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
+    useSystemWallpaper -> Brush.verticalGradient(
+      listOf(Color(0x66050812), Color(0x40050812), Color(0x99050812)),
+    )
     highContrast -> Brush.verticalGradient(listOf(Color(0xFF04060B), Color(0xFF070A12)))
     else -> Brush.verticalGradient(listOf(DeepBgTop, DeepBgBottom))
   }

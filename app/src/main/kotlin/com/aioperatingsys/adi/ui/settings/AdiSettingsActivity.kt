@@ -725,6 +725,24 @@ private fun AdiSettingsAppScreen(
                 onCheckedChange = { v -> updateCfg { it.copy(showNotificationsWidget = v) } },
               )
               SettingsToggle(
+                title = "Show Real System Wallpaper",
+                subtitle = "Let your phone wallpaper shine through frosted glass",
+                checked = cfg.useSystemWallpaper,
+                onCheckedChange = { v -> updateCfg { it.copy(useSystemWallpaper = v) } },
+              )
+              SettingsToggle(
+                title = "Multi-Page Home (Folders Page)",
+                subtitle = "Swipe right for Your Space with smart 2×2 folders",
+                checked = cfg.multiPageHome,
+                onCheckedChange = { v -> updateCfg { it.copy(multiPageHome = v) } },
+              )
+              SettingsToggle(
+                title = "Smart 2×2 App Folders",
+                subtitle = "Auto-grouped folders by category on Page 2",
+                checked = cfg.showHomeFolders,
+                onCheckedChange = { v -> updateCfg { it.copy(showHomeFolders = v) } },
+              )
+              SettingsToggle(
                 title = "Quick Controls Bar on Home",
                 subtitle = "1-tap Wi-Fi, Bluetooth, DND, Alarms & Display pills",
                 checked = cfg.showQuickControls,

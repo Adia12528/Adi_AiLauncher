@@ -97,6 +97,9 @@ data class LauncherCustomization(
   val showQuickControls: Boolean = false,
   val showHabitSuggestions: Boolean = true,
   val pinchToSettings: Boolean = true,
+  val useSystemWallpaper: Boolean = true,
+  val multiPageHome: Boolean = true,
+  val showHomeFolders: Boolean = true,
   val customWidgetText: String = "",
   val userDisplayName: String = "",
   val clock24Hour: Boolean = true,
@@ -201,6 +204,9 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       showQuickControls = prefs.getBoolean(KEY_SHOW_QUICK_CONTROLS, false),
       showHabitSuggestions = prefs.getBoolean(KEY_SHOW_HABIT_SUGGESTIONS, true),
       pinchToSettings = prefs.getBoolean(KEY_PINCH_TO_SETTINGS, true),
+      useSystemWallpaper = prefs.getBoolean(KEY_USE_SYSTEM_WALLPAPER, true),
+      multiPageHome = prefs.getBoolean(KEY_MULTI_PAGE_HOME, true),
+      showHomeFolders = prefs.getBoolean(KEY_SHOW_HOME_FOLDERS, true),
       customWidgetText = prefs.getString(KEY_CUSTOM_WIDGET_TEXT, "").orEmpty(),
       userDisplayName = prefs.getString(KEY_USER_DISPLAY_NAME, "").orEmpty(),
       clock24Hour = prefs.getBoolean(KEY_CLOCK_24H, true),
@@ -270,6 +276,9 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       .putBoolean(KEY_SHOW_QUICK_CONTROLS, config.showQuickControls)
       .putBoolean(KEY_SHOW_HABIT_SUGGESTIONS, config.showHabitSuggestions)
       .putBoolean(KEY_PINCH_TO_SETTINGS, config.pinchToSettings)
+      .putBoolean(KEY_USE_SYSTEM_WALLPAPER, config.useSystemWallpaper)
+      .putBoolean(KEY_MULTI_PAGE_HOME, config.multiPageHome)
+      .putBoolean(KEY_SHOW_HOME_FOLDERS, config.showHomeFolders)
       .putString(KEY_CUSTOM_WIDGET_TEXT, config.customWidgetText.trim())
       .putString(KEY_USER_DISPLAY_NAME, config.userDisplayName.trim())
       .putBoolean(KEY_CLOCK_24H, config.clock24Hour)
@@ -338,6 +347,9 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     private const val KEY_SHOW_QUICK_CONTROLS = "show_quick_controls"
     private const val KEY_SHOW_HABIT_SUGGESTIONS = "show_habit_suggestions"
     private const val KEY_PINCH_TO_SETTINGS = "pinch_to_settings"
+    private const val KEY_USE_SYSTEM_WALLPAPER = "use_system_wallpaper"
+    private const val KEY_MULTI_PAGE_HOME = "multi_page_home"
+    private const val KEY_SHOW_HOME_FOLDERS = "show_home_folders"
     private const val KEY_CUSTOM_WIDGET_TEXT = "custom_widget_text"
     private const val KEY_USER_DISPLAY_NAME = "user_display_name"
     private const val KEY_CLOCK_24H = "clock_24h"
