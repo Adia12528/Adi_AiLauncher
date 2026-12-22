@@ -547,6 +547,21 @@ fun MainScreen(
                   todayLaunchCount = uiState.todayLaunchCount,
                   batteryPercent = uiState.batteryPercent,
                   weatherText = weather?.formatCompact(cfg.weatherCelsius),
+                  focusEnabled = cfg.focusModeEnabled,
+                  ecoEnabled = cfg.ultraLowPowerMode,
+                  voiceWakeEnabled = cfg.voiceWakeEnabled,
+                  onToggleFocus = {
+                    triggerHaptic()
+                    viewModel.updateCustomization { it.copy(focusModeEnabled = !it.focusModeEnabled) }
+                  },
+                  onToggleEco = {
+                    triggerHaptic()
+                    viewModel.updateCustomization { it.copy(ultraLowPowerMode = !it.ultraLowPowerMode) }
+                  },
+                  onToggleVoiceWake = {
+                    triggerHaptic()
+                    viewModel.updateCustomization { it.copy(voiceWakeEnabled = !it.voiceWakeEnabled) }
+                  },
                   onFolderClick = { cat, list ->
                     triggerHaptic()
                     expandedFolder = cat to list

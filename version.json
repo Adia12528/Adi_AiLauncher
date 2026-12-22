@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "2.3.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.3.0.apk",
-  "changelog": "Clean corner count badges on 2x2 smart folders + live free RAM & storage stats inside the Your Space glance card!"
+  "versionCode": 15,
+  "versionName": "2.4.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.4.0.apk",
+  "changelog": "Interactive Quick Mode Trio on Page 2 (Your Space): 1-tap glowing tiles for Focus Mode, Eco OLED, and Voice Wake ('Adi')!"
 }

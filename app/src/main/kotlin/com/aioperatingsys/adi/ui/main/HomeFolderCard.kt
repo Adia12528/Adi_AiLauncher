@@ -317,6 +317,12 @@ fun AdiWorkspacePage(
   todayLaunchCount: Int,
   batteryPercent: Int,
   weatherText: String?,
+  focusEnabled: Boolean = false,
+  ecoEnabled: Boolean = false,
+  voiceWakeEnabled: Boolean = false,
+  onToggleFocus: () -> Unit = {},
+  onToggleEco: () -> Unit = {},
+  onToggleVoiceWake: () -> Unit = {},
   onFolderClick: (AppCategory, List<AppInfo>) -> Unit,
   onQuickAction: (String) -> Unit,
 ) {
@@ -401,6 +407,49 @@ fun AdiWorkspacePage(
               style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
               color = accentColor,
             )
+          }
+        }
+      }
+
+      // Interactive Quick Mode Trio (Focus / Eco OLED / Voice Wake)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        val modes = listOf(
+          Triple("Focus", focusEnabled, onToggleFocus),
+          Triple("Eco OLED", ecoEnabled, onToggleEco),
+          Triple("Voice Wake", voiceWakeEnabled, onToggleVoiceWake),
+        )
+        modes.forEach { (label, active, onClick) ->
+          Surface(
+            onClick = onClick,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(18.dp),
+            color = if (active) accentColor.copy(alpha = 0.25f) else surfaceFill,
+            border = BorderStroke(
+              1.dp,
+              if (active) accentColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f),
+            ),
+          ) {
+            Column(
+              modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = if (active) accentColor else Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text = if (active) "On" else "Off",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) Color.White else Color(0xFFB7C4E0),
+              )
+            }
           }
         }
       }
