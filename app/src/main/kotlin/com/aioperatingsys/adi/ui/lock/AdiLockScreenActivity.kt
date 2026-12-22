@@ -26,6 +26,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -258,6 +260,19 @@ private fun AdiLockScreenContent(
           )
         },
       )
+      .pointerInput(cfg.lockWallpaperEffect) {
+        detectTapGestures(
+          onLongPress = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            val all = AdiLockWallpaperEffect.entries
+            val next = all[(all.indexOf(cfg.lockWallpaperEffect) + 1) % all.size]
+            val updated = cfg.copy(lockWallpaperEffect = next)
+            cfg = updated
+            onSaveCfg(updated)
+            android.widget.Toast.makeText(context, "Effect: ${next.label}", android.widget.Toast.LENGTH_SHORT).show()
+          },
+        )
+      }
       .pointerInput(Unit) {
         detectVerticalDragGestures { _, dragAmount ->
           if (dragAmount < -45f) {
@@ -481,6 +496,25 @@ private fun AdiLockScreenContent(
                 },
               ) {
                 Icon(Icons.Default.CameraAlt, contentDescription = "Camera", tint = Color.White)
+              }
+            }
+            Surface(
+              shape = CircleShape,
+              color = Color(0x9E0B1120),
+              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+            ) {
+              IconButton(
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  val all = AdiLockWallpaperEffect.entries
+                  val next = all[(all.indexOf(cfg.lockWallpaperEffect) + 1) % all.size]
+                  val updated = cfg.copy(lockWallpaperEffect = next)
+                  cfg = updated
+                  onSaveCfg(updated)
+                  android.widget.Toast.makeText(context, "Effect: ${next.label}", android.widget.Toast.LENGTH_SHORT).show()
+                },
+              ) {
+                Icon(Icons.Default.Palette, contentDescription = "Cycle wallpaper effect", tint = accent1)
               }
             }
             Surface(
