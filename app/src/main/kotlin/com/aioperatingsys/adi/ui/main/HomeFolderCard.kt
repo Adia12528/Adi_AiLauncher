@@ -325,6 +325,7 @@ fun AdiWorkspacePage(
   onToggleFocus: () -> Unit = {},
   onToggleEco: () -> Unit = {},
   onToggleVoiceWake: () -> Unit = {},
+  onOpenLockScreen: () -> Unit = {},
   onFolderClick: (AppCategory, List<AppInfo>) -> Unit,
   onQuickAction: (String) -> Unit,
 ) {
@@ -471,6 +472,7 @@ fun AdiWorkspacePage(
       // Quick Controls strip
       LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val actions = listOf(
+          "3D Lock" to "ADI_LOCK_SCREEN",
           "Wi-Fi" to android.provider.Settings.ACTION_WIFI_SETTINGS,
           "Bluetooth" to android.provider.Settings.ACTION_BLUETOOTH_SETTINGS,
           "DND" to android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
@@ -479,7 +481,9 @@ fun AdiWorkspacePage(
         )
         items(actions) { (label, action) ->
           Surface(
-            onClick = { onQuickAction(action) },
+            onClick = {
+              if (action == "ADI_LOCK_SCREEN") onOpenLockScreen() else onQuickAction(action)
+            },
             shape = RoundedCornerShape(16.dp),
             color = surfaceFill,
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),

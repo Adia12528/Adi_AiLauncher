@@ -1,6 +1,6 @@
 {
-  "versionCode": 21,
-  "versionName": "3.3.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.3.0.apk",
-  "changelog": "Instant voice/text commands for Lock Screen ('lock screen' / 'aod') and live Accent Theme switching ('theme aurora', 'theme sunset', 'theme emerald', 'theme ocean', 'theme mono')!"
+  "versionCode": 22,
+  "versionName": "3.4.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.4.0.apk",
+  "changelog": "Added 1-tap '3D Lock' chip in Your Space (Page 2) for instant access to Adi Lock Screen (3D & Depth), plus Lock Screen preference unit tests."
 }

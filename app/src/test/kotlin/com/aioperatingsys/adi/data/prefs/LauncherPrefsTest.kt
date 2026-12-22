@@ -37,6 +37,8 @@ class LauncherPrefsTest {
     assertFalse(cfg.voiceWakeEnabled)
     assertFalse(cfg.voiceRepliesEnabled)
     assertEquals(AdiIconShape.CIRCLE, cfg.iconShape)
+    assertEquals(AdiLockClockStyle.STACKED_DEPTH, cfg.lockClockStyle)
+    assertEquals(AdiLockWallpaperEffect.DEPTH_PARALLAX, cfg.lockWallpaperEffect)
     assertFalse(cfg.welcomeSeen)
   }
 

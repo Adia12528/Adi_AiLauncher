@@ -573,6 +573,10 @@ fun MainScreen(
                     triggerHaptic()
                     viewModel.updateCustomization { it.copy(voiceWakeEnabled = !it.voiceWakeEnabled) }
                   },
+                  onOpenLockScreen = {
+                    triggerHaptic()
+                    context.startActivity(Intent(context, AdiLockScreenActivity::class.java))
+                  },
                   onFolderClick = { cat, list ->
                     triggerHaptic()
                     expandedFolder = cat to list
