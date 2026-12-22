@@ -154,11 +154,26 @@ fun HomeFolderCard(
             }
           }
         }
+        // Subtle count pill badge in top-right corner
+        if (apps.size > 4) {
+          Surface(
+            modifier = Modifier.align(Alignment.TopEnd),
+            shape = CircleShape,
+            color = accentColor.copy(alpha = 0.90f),
+          ) {
+            Text(
+              text = "${apps.size}",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = Color(0xFF04101C),
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+        }
       }
     }
 
     Text(
-      text = "$title (${apps.size})",
+      text = title,
       style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
       color = Color.White,
       maxLines = 1,
@@ -314,6 +329,19 @@ fun AdiWorkspacePage(
       }
   }
 
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val deviceStats = remember {
+    runCatching {
+      val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+      val freeGb = stat.availableBytes / (1024L * 1024L * 1024L)
+      val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+      val mi = android.app.ActivityManager.MemoryInfo()
+      am?.getMemoryInfo(mi)
+      val freeRamGb = mi.availMem / (1024.0 * 1024.0 * 1024.0)
+      String.format(java.util.Locale.US, "%.1f GB RAM free • %d GB storage free", freeRamGb, freeGb)
+    }.getOrNull()
+  }
+
   Column(
     modifier = Modifier
       .fillMaxSize()
@@ -359,6 +387,13 @@ fun AdiWorkspacePage(
               style = MaterialTheme.typography.bodySmall,
               color = Color(0xFFD6E0F5),
             )
+            if (!deviceStats.isNullOrBlank()) {
+              Text(
+                text = deviceStats,
+                style = MaterialTheme.typography.labelSmall,
+                color = accentColor.copy(alpha = 0.90f),
+              )
+            }
           }
           if (!weatherText.isNullOrBlank()) {
             Text(

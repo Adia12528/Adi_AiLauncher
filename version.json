@@ -1,6 +1,6 @@
 {
-  "versionCode": 13,
-  "versionName": "2.2.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.2.0.apk",
-  "changelog": "Pixel-perfect polish! Zero mid-word chip clipping on Home, richer opaque-dark App Drawer search bar, and a live Status Dashboard header inside Adi Settings."
+  "versionCode": 14,
+  "versionName": "2.3.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.3.0.apk",
+  "changelog": "Clean corner count badges on 2x2 smart folders + live free RAM & storage stats inside the Your Space glance card!"
 }
