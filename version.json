@@ -1,6 +1,6 @@
 {
-  "versionCode": 26,
-  "versionName": "3.7.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.7.0.apk",
-  "changelog": "Redesigned Adi Settings with 7 structured categories (All, Recommended, AI & Voice, Home & Icons, Lock Screen, Battery, System), icon-headed gradient cards, live progress bar, and 1-tap 'Quick Setup Left' permissions button."
+  "versionCode": 27,
+  "versionName": "3.8.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.8.0.apk",
+  "changelog": "Visual interactive UI/UX overhaul for Adi Settings: live mini-phone preview reacting instantly to theme/clock/eco changes, animated Battery & Setup circular gauge rings, dual-color gradient accent swatches, 2x2 bouncy quick-toggle tiles, icon-led category chips, and a sleek 1-line Quick Setup bar."
 }

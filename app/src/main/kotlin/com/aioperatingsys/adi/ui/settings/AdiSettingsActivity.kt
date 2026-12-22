@@ -333,15 +333,33 @@ private fun AdiSettingsAppScreen(
         items(categories) { cat ->
           val isSelected = q.isEmpty() && selectedCategory == cat
           val labelText = if (cat == "Recommended" && missingPermItems.isNotEmpty()) {
-            "Recommended (${missingPermItems.size})"
+            "Recommended · ${missingPermItems.size}"
           } else {
             cat
+          }
+          val chipIcon = when (cat) {
+            "Recommended" -> Icons.Default.AutoAwesome
+            "AI & Voice" -> Icons.Default.AutoAwesome
+            "Home & Icons" -> Icons.Default.Widgets
+            "Lock Screen" -> Icons.Default.Lock
+            "Battery" -> Icons.Default.BatteryChargingFull
+            "System" -> Icons.Default.Security
+            else -> null
           }
           FilterChip(
             selected = isSelected,
             onClick = {
               searchQuery = ""
               selectedCategory = cat
+            },
+            leadingIcon = chipIcon?.let { icon ->
+              {
+                Icon(
+                  imageVector = icon,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
             },
             label = { Text(labelText) },
           )
@@ -354,122 +372,92 @@ private fun AdiSettingsAppScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        // RECOMMENDED: Live Status Dashboard + Quick Setup All Left Permissions
+        // VISUAL HERO: Live Phone Preview + Rings + Theme Swatches + 2x2 Quick Tiles + 1-Tap Setup
         if (q.isEmpty() && (selectedCategory == "All" || selectedCategory == "Recommended")) {
           item {
-            SettingsCategoryLabel("RECOMMENDED")
-            Spacer(modifier = Modifier.height(6.dp))
-            Surface(
-              modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(20.dp),
-              color = Color(0xFF0E1729),
-              border = BorderStroke(
-                1.dp,
-                Brush.verticalGradient(listOf(Color(0x665EEAD4), Color(0x1E5EEAD4))),
-              ),
-            ) {
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-              ) {
-                Row(
+            val (accent1, _) = accentPalette(cfg.accentTheme)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              AdiLivePreviewHero(
+                cfg = cfg,
+                batteryPercent = batteryPercent,
+                grantedPerms = grantedPermCount,
+                totalPerms = totalPerms,
+                onOpenLockPreview = {
+                  context.startActivity(Intent(context, AdiLockScreenActivity::class.java))
+                },
+                onSelectTheme = { theme ->
+                  updateCfg { it.copy(accentTheme = theme) }
+                },
+              )
+
+              SettingsQuickTileGrid(
+                voiceWake = cfg.voiceWakeEnabled,
+                focusMode = cfg.focusModeEnabled,
+                ecoMode = cfg.ultraLowPowerMode,
+                accent = accent1,
+                onToggleVoiceWake = { updateCfg { it.copy(voiceWakeEnabled = !it.voiceWakeEnabled) } },
+                onToggleFocus = { updateCfg { it.copy(focusModeEnabled = !it.focusModeEnabled) } },
+                onToggleEco = { updateCfg { it.copy(ultraLowPowerMode = !it.ultraLowPowerMode) } },
+                onOpenLock = { context.startActivity(Intent(context, AdiLockScreenActivity::class.java)) },
+              )
+
+              if (missingPermItems.isNotEmpty()) {
+                Surface(
                   modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
+                  shape = RoundedCornerShape(18.dp),
+                  color = Color(0xFF0E1729),
+                  border = BorderStroke(1.dp, accent1.copy(alpha = 0.45f)),
                 ) {
-                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                      text = if (cfg.aiMode == AdiAiMode.MANAGED_PROXY && cfg.isProxyConfigured) "Managed AI • Ready" else "Manual Key Mode",
-                      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                      color = Color(0xFF5EEAD4),
-                    )
-                    Text(
-                      text = "v$currentVersionName • ${if (cfg.voiceWakeEnabled) "Voice Wake On" else "Voice Wake Off"} • ${if (cfg.focusModeEnabled) "Focus On" else "Normal"}",
-                      style = MaterialTheme.typography.bodySmall,
-                      color = Color(0xFFD6E0F5),
-                    )
-                  }
-                  Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0x1FFFFFFF),
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                   ) {
-                    Text(
-                      text = "$batteryPercent%",
-                      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                      color = Color.White,
-                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                  }
-                }
-
-                HorizontalDivider(color = Color(0x1FFFFFFF))
-
-                if (missingPermItems.isNotEmpty()) {
-                  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                      modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                      verticalAlignment = Alignment.CenterVertically,
+                    Surface(
+                      shape = CircleShape,
+                      color = accent1.copy(alpha = 0.18f),
                     ) {
+                      Icon(
+                        imageVector = Icons.Default.Security,
+                        contentDescription = null,
+                        tint = accent1,
+                        modifier = Modifier
+                          .padding(8.dp)
+                          .size(18.dp),
+                      )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
                       Text(
-                        text = "${missingPermItems.size} permission${if (missingPermItems.size == 1) "" else "s"} left to setup",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        text = "${missingPermItems.size} setup step${if (missingPermItems.size == 1) "" else "s"} left",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                       )
                       Text(
-                        text = "$grantedPermCount / $totalPerms",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFF5EEAD4),
+                        text = missingPermItems.joinToString(" · ") { it.first },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF93A4C3),
+                        maxLines = 1,
                       )
                     }
-                    LinearProgressIndicator(
-                      progress = { grantedPermCount.toFloat() / totalPerms.toFloat() },
-                      modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(CircleShape),
-                      color = Color(0xFF5EEAD4),
-                      trackColor = Color(0x28FFFFFF),
-                    )
-                    Text(
-                      text = "Remaining: ${missingPermItems.joinToString(", ") { it.first }}",
-                      style = MaterialTheme.typography.bodySmall,
-                      color = Color(0xFFB7C4E0),
-                    )
-                    Row(
-                      modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Button(
+                      onClick = { missingPermItems.firstOrNull()?.second?.invoke() },
+                      shape = RoundedCornerShape(12.dp),
                     ) {
-                      Button(
-                        onClick = {
-                          missingPermItems.firstOrNull()?.second?.invoke()
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                      ) {
-                        Icon(
-                          imageVector = Icons.Default.Security,
-                          contentDescription = null,
-                          modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Quick Setup Left (${missingPermItems.size})")
-                      }
-                      OutlinedButton(
-                        onClick = {
-                          searchQuery = ""
-                          selectedCategory = "System"
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                      ) {
-                        Text("View All")
-                      }
+                      Text("Fix")
                     }
                   }
-                } else {
+                }
+              } else {
+                Surface(
+                  modifier = Modifier.fillMaxWidth(),
+                  shape = RoundedCornerShape(16.dp),
+                  color = Color(0x1834D399),
+                  border = BorderStroke(1.dp, Color(0x4434D399)),
+                ) {
                   Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
@@ -477,11 +465,11 @@ private fun AdiSettingsAppScreen(
                       imageVector = Icons.Default.CheckCircle,
                       contentDescription = null,
                       tint = Color(0xFF34D399),
-                      modifier = Modifier.size(20.dp),
+                      modifier = Modifier.size(18.dp),
                     )
                     Text(
-                      text = "All $totalPerms recommended permissions are enabled!",
-                      style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                      text = "All $totalPerms permissions ready",
+                      style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                       color = Color(0xFF34D399),
                     )
                   }
