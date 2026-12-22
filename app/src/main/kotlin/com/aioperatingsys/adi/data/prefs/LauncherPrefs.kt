@@ -77,6 +77,20 @@ enum class AdiAnimSpeed(val label: String, val factor: Float) {
   OFF("Off", 0f),
 }
 
+enum class AdiLockClockStyle(val label: String) {
+  STACKED_DEPTH("Stacked Depth"),
+  MINIMAL_LINE("Minimal"),
+  ANALOG_GLASS("Analog Glass"),
+  NEON_GLOW("Neon Glow"),
+}
+
+enum class AdiLockWallpaperEffect(val label: String) {
+  DEPTH_PARALLAX("3D Tilt Parallax"),
+  AMBIENT_AURORA("Aurora Glow"),
+  GLASS_VIGNETTE("Glass Vignette"),
+  OLED_AOD("OLED Black"),
+}
+
 data class LauncherCustomization(
   // Widget & Home controls
   val showClockWidget: Boolean = true,
@@ -114,6 +128,15 @@ data class LauncherCustomization(
   val commandBarStyle: AdiBarStyle = AdiBarStyle.PILL,
   val animationSpeed: AdiAnimSpeed = AdiAnimSpeed.NORMAL,
   val simpleMode: Boolean = false,
+  // Lock Screen customization
+  val lockClockStyle: AdiLockClockStyle = AdiLockClockStyle.STACKED_DEPTH,
+  val lockWallpaperEffect: AdiLockWallpaperEffect = AdiLockWallpaperEffect.DEPTH_PARALLAX,
+  val lockShowWeather: Boolean = true,
+  val lockShowBattery: Boolean = true,
+  val lockShowNotifications: Boolean = true,
+  val lockShowShortcuts: Boolean = true,
+  val lockShowSeconds: Boolean = false,
+  val lockDepthShadow: Boolean = true,
   // Drawer controls
   val showDrawerCategories: Boolean = true,
   val showDrawerScrubber: Boolean = true,
@@ -185,6 +208,8 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     val barStyleName = prefs.getString(KEY_BAR_STYLE, AdiBarStyle.PILL.name)
     val homeLayoutName = prefs.getString(KEY_HOME_LAYOUT, AdiHomeLayout.CLASSIC.name)
     val animSpeedName = prefs.getString(KEY_ANIM_SPEED, AdiAnimSpeed.NORMAL.name)
+    val lockClockName = prefs.getString(KEY_LOCK_CLOCK_STYLE, AdiLockClockStyle.STACKED_DEPTH.name)
+    val lockEffectName = prefs.getString(KEY_LOCK_WALLPAPER_EFFECT, AdiLockWallpaperEffect.DEPTH_PARALLAX.name)
     return LauncherCustomization(
       showClockWidget = prefs.getBoolean(KEY_WIDGET_CLOCK, true),
       showSystemStatusWidget = prefs.getBoolean(KEY_WIDGET_SYSTEM_STATUS, true),
@@ -221,6 +246,14 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       commandBarStyle = AdiBarStyle.entries.firstOrNull { it.name == barStyleName } ?: AdiBarStyle.PILL,
       animationSpeed = AdiAnimSpeed.entries.firstOrNull { it.name == animSpeedName } ?: AdiAnimSpeed.NORMAL,
       simpleMode = prefs.getBoolean(KEY_SIMPLE_MODE, false),
+      lockClockStyle = AdiLockClockStyle.entries.firstOrNull { it.name == lockClockName } ?: AdiLockClockStyle.STACKED_DEPTH,
+      lockWallpaperEffect = AdiLockWallpaperEffect.entries.firstOrNull { it.name == lockEffectName } ?: AdiLockWallpaperEffect.DEPTH_PARALLAX,
+      lockShowWeather = prefs.getBoolean(KEY_LOCK_SHOW_WEATHER, true),
+      lockShowBattery = prefs.getBoolean(KEY_LOCK_SHOW_BATTERY, true),
+      lockShowNotifications = prefs.getBoolean(KEY_LOCK_SHOW_NOTIFS, true),
+      lockShowShortcuts = prefs.getBoolean(KEY_LOCK_SHOW_SHORTCUTS, true),
+      lockShowSeconds = prefs.getBoolean(KEY_LOCK_SHOW_SECONDS, false),
+      lockDepthShadow = prefs.getBoolean(KEY_LOCK_DEPTH_SHADOW, true),
       showDrawerCategories = prefs.getBoolean(KEY_DRAWER_CATEGORIES, true),
       showDrawerScrubber = prefs.getBoolean(KEY_DRAWER_SCRUBBER, true),
       showDrawerLabels = prefs.getBoolean(KEY_DRAWER_LABELS, true),
@@ -293,6 +326,14 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
       .putString(KEY_BAR_STYLE, config.commandBarStyle.name)
       .putString(KEY_ANIM_SPEED, config.animationSpeed.name)
       .putBoolean(KEY_SIMPLE_MODE, config.simpleMode)
+      .putString(KEY_LOCK_CLOCK_STYLE, config.lockClockStyle.name)
+      .putString(KEY_LOCK_WALLPAPER_EFFECT, config.lockWallpaperEffect.name)
+      .putBoolean(KEY_LOCK_SHOW_WEATHER, config.lockShowWeather)
+      .putBoolean(KEY_LOCK_SHOW_BATTERY, config.lockShowBattery)
+      .putBoolean(KEY_LOCK_SHOW_NOTIFS, config.lockShowNotifications)
+      .putBoolean(KEY_LOCK_SHOW_SHORTCUTS, config.lockShowShortcuts)
+      .putBoolean(KEY_LOCK_SHOW_SECONDS, config.lockShowSeconds)
+      .putBoolean(KEY_LOCK_DEPTH_SHADOW, config.lockDepthShadow)
       .putBoolean(KEY_DRAWER_CATEGORIES, config.showDrawerCategories)
       .putBoolean(KEY_DRAWER_SCRUBBER, config.showDrawerScrubber)
       .putBoolean(KEY_DRAWER_LABELS, config.showDrawerLabels)
@@ -364,6 +405,14 @@ class LauncherPrefsStore(private val prefs: SharedPreferences) {
     private const val KEY_BAR_STYLE = "command_bar_style"
     private const val KEY_ANIM_SPEED = "animation_speed"
     private const val KEY_SIMPLE_MODE = "simple_mode"
+    private const val KEY_LOCK_CLOCK_STYLE = "lock_clock_style"
+    private const val KEY_LOCK_WALLPAPER_EFFECT = "lock_wallpaper_effect"
+    private const val KEY_LOCK_SHOW_WEATHER = "lock_show_weather"
+    private const val KEY_LOCK_SHOW_BATTERY = "lock_show_battery"
+    private const val KEY_LOCK_SHOW_NOTIFS = "lock_show_notifs"
+    private const val KEY_LOCK_SHOW_SHORTCUTS = "lock_show_shortcuts"
+    private const val KEY_LOCK_SHOW_SECONDS = "lock_show_seconds"
+    private const val KEY_LOCK_DEPTH_SHADOW = "lock_depth_shadow"
     private const val KEY_DRAWER_CATEGORIES = "drawer_categories"
     private const val KEY_DRAWER_SCRUBBER = "drawer_scrubber"
     private const val KEY_DRAWER_LABELS = "drawer_labels"

@@ -86,11 +86,14 @@ import com.aioperatingsys.adi.data.prefs.AdiGeminiModel
 import com.aioperatingsys.adi.data.prefs.AdiHomeLayout
 import com.aioperatingsys.adi.data.prefs.AdiIconShape
 import com.aioperatingsys.adi.data.prefs.AdiIconSize
+import com.aioperatingsys.adi.data.prefs.AdiLockClockStyle
+import com.aioperatingsys.adi.data.prefs.AdiLockWallpaperEffect
 import com.aioperatingsys.adi.data.prefs.AdiTextScale
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
 import com.aioperatingsys.adi.data.prefs.LauncherPrefsStore
 import com.aioperatingsys.adi.data.prefs.SecureKeyStore
 import com.aioperatingsys.adi.diagnostics.AdiErrorGuard
+import com.aioperatingsys.adi.ui.lock.AdiLockScreenActivity
 import com.aioperatingsys.adi.ui.main.MainScreenViewModel
 import com.aioperatingsys.adi.update.AdiUpdater
 import com.aioperatingsys.adi.update.UpdateCheckResult
@@ -271,7 +274,7 @@ private fun AdiSettingsAppScreen(
 
       Spacer(modifier = Modifier.height(8.dp))
 
-      val quickFilters = listOf("All" to "", "AI" to "ai", "Home" to "home", "Drawer" to "drawer", "Icons" to "icon", "Battery" to "battery", "Voice" to "voice", "Updates" to "update", "Errors" to "error", "Permissions" to "permission")
+      val quickFilters = listOf("All" to "", "Lock" to "lock", "AI" to "ai", "Home" to "home", "Drawer" to "drawer", "Icons" to "icon", "Battery" to "battery", "Voice" to "voice", "Updates" to "update", "Errors" to "error", "Permissions" to "permission")
       LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(quickFilters) { (label, queryVal) ->
           FilterChip(
@@ -955,6 +958,83 @@ private fun AdiSettingsAppScreen(
                   )
                 }
               }
+            }
+          }
+        }
+
+        // 4c. Lock Screen — Depth & 3D Clocks, Wallpaper Effects & Widgets
+        if (matches("lock", "clock", "3d", "depth", "parallax", "analog", "neon", "aod", "wallpaper", "shortcut")) {
+          item {
+            SettingsCard("Lock Screen (3D & Depth)") {
+              Text(
+                text = "Customize clock styles, real 3D tilt-parallax depth wallpaper effects, widgets & shortcuts.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB7C4E0),
+              )
+              Button(
+                onClick = {
+                  context.startActivity(Intent(context, AdiLockScreenActivity::class.java))
+                },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text("Preview / Open Adi Lock Screen")
+              }
+              Text("Clock Style", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiLockClockStyle.entries) { style ->
+                  FilterChip(
+                    selected = cfg.lockClockStyle == style,
+                    onClick = { updateCfg { it.copy(lockClockStyle = style) } },
+                    label = { Text(style.label) },
+                  )
+                }
+              }
+              Text("Depth & 3D Wallpaper Effect", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AdiLockWallpaperEffect.entries) { eff ->
+                  FilterChip(
+                    selected = cfg.lockWallpaperEffect == eff,
+                    onClick = { updateCfg { it.copy(lockWallpaperEffect = eff) } },
+                    label = { Text(eff.label) },
+                  )
+                }
+              }
+              SettingsToggle(
+                title = "3D Depth Clock Shadow",
+                subtitle = "Adds floating elevation depth behind clock numerals",
+                checked = cfg.lockDepthShadow,
+                onCheckedChange = { v -> updateCfg { it.copy(lockDepthShadow = v) } },
+              )
+              SettingsToggle(
+                title = "Show Seconds on Lock Clock",
+                subtitle = "Live seconds hand or digits on lock screen",
+                checked = cfg.lockShowSeconds,
+                onCheckedChange = { v -> updateCfg { it.copy(lockShowSeconds = v) } },
+              )
+              SettingsToggle(
+                title = "Weather Pill",
+                subtitle = "Compact live temperature under clock",
+                checked = cfg.lockShowWeather,
+                onCheckedChange = { v -> updateCfg { it.copy(lockShowWeather = v) } },
+              )
+              SettingsToggle(
+                title = "Battery Pill",
+                subtitle = "Show live battery % on lock screen",
+                checked = cfg.lockShowBattery,
+                onCheckedChange = { v -> updateCfg { it.copy(lockShowBattery = v) } },
+              )
+              SettingsToggle(
+                title = "Notification Stack",
+                subtitle = "Frosted glass notification previews",
+                checked = cfg.lockShowNotifications,
+                onCheckedChange = { v -> updateCfg { it.copy(lockShowNotifications = v) } },
+              )
+              SettingsToggle(
+                title = "Bottom Corner Shortcuts",
+                subtitle = "Camera & quick unlock buttons",
+                checked = cfg.lockShowShortcuts,
+                onCheckedChange = { v -> updateCfg { it.copy(lockShowShortcuts = v) } },
+              )
             }
           }
         }

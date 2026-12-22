@@ -1,6 +1,6 @@
 {
-  "versionCode": 17,
-  "versionName": "2.5.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.5.0.apk",
-  "changelog": "Spotlight-style Live Instant Answer Card (with 1-tap Copy) for math & unit conversions + Smart Daily Brief summary inside Your Space!"
+  "versionCode": 18,
+  "versionName": "3.0.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.0.0.apk",
+  "changelog": "Major v3.0.0! New Adi Lock Screen with real 3D tilt-parallax wallpaper effect, 4 Clock Styles (Stacked Depth, Minimal, Analog Glass, Neon Glow), 4 Wallpaper Effects (3D Parallax, Aurora, Glass Vignette, OLED Black), live widgets, corner Camera/Unlock shortcuts & swipe-up unlock!"
 }

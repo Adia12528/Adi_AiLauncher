@@ -1,0 +1,606 @@
+package com.aioperatingsys.adi.ui.lock
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.BatteryManager
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.aioperatingsys.adi.agent.notifications.AdiNotificationListenerService
+import com.aioperatingsys.adi.data.prefs.AdiAccentTheme
+import com.aioperatingsys.adi.data.prefs.AdiLockClockStyle
+import com.aioperatingsys.adi.data.prefs.AdiLockWallpaperEffect
+import com.aioperatingsys.adi.data.prefs.LauncherPrefsStore
+import com.aioperatingsys.adi.data.weather.AdiWeatherRepository
+import kotlinx.coroutines.delay
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Flagship customizable Adi Lock Screen & Always-On Clock Showcase.
+ * Features real 3D tilt-parallax (SensorManager), 4 clock styles (Stacked Depth,
+ * Minimal, Analog Glass, Neon Glow), 4 wallpaper effects (3D Tilt Parallax,
+ * Aurora Glow, Glass Vignette, OLED Black), live weather, battery & notifications.
+ * Respects Android's real biometric/PIN keyguard (never bypasses OS security).
+ */
+class AdiLockScreenActivity : ComponentActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge(
+      statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+      navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+    )
+    super.onCreate(savedInstanceState)
+
+    val prefs = getSharedPreferences("adi_secure_prefs", Context.MODE_PRIVATE)
+    val cfg = LauncherPrefsStore(prefs).load()
+
+    setContent {
+      MaterialTheme(
+        colorScheme = darkColorScheme(
+          primary = Color(0xFF5EEAD4),
+          background = Color.Transparent,
+          surface = Color(0xCC0B1120),
+        ),
+      ) {
+        AdiLockScreenContent(
+          cfg = cfg,
+          onUnlock = { finish() },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun AdiLockScreenContent(
+  cfg: com.aioperatingsys.adi.data.prefs.LauncherCustomization,
+  onUnlock: () -> Unit,
+) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val haptics = LocalHapticFeedback.current
+  val notifs by AdiNotificationListenerService.notifications.collectAsState()
+  val weather = remember { AdiWeatherRepository.loadCached(context) }
+
+  var now by remember { mutableStateOf(LocalDateTime.now()) }
+  val batteryPercent = remember { readBatteryPct(context) }
+
+  // Real 3D tilt parallax values from device accelerometer/gravity sensor
+  var tiltX by remember { mutableFloatStateOf(0f) }
+  var tiltY by remember { mutableFloatStateOf(0f) }
+
+  val useTilt = cfg.lockWallpaperEffect == AdiLockWallpaperEffect.DEPTH_PARALLAX
+
+  DisposableEffect(context, lifecycleOwner, useTilt) {
+    val sensorMgr = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    val sensor = sensorMgr?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    val listener = object : SensorEventListener {
+      override fun onSensorChanged(event: SensorEvent?) {
+        event ?: return
+        val targetX = (-event.values[0] / 9.8f).coerceIn(-1f, 1f)
+        val targetY = ((event.values[1] - 4.5f) / 9.8f).coerceIn(-1f, 1f)
+        // Smooth low-pass filter so parallax glides like silk
+        tiltX = tiltX * 0.86f + targetX * 0.14f
+        tiltY = tiltY * 0.86f + targetY * 0.14f
+      }
+      override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
+
+    val obs = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> {
+          if (useTilt && sensor != null) {
+            sensorMgr.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+          }
+        }
+        Lifecycle.Event.ON_PAUSE -> {
+          sensorMgr?.unregisterListener(listener)
+        }
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(obs)
+    if (useTilt && sensor != null) {
+      sensorMgr.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+    }
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(obs)
+      sensorMgr?.unregisterListener(listener)
+    }
+  }
+
+  // Event-driven minute tick (1s only if seconds explicitly enabled)
+  DisposableEffect(context, lifecycleOwner) {
+    val tick = object : BroadcastReceiver() {
+      override fun onReceive(c: Context?, i: Intent?) {
+        now = LocalDateTime.now()
+      }
+    }
+    runCatching { context.registerReceiver(tick, IntentFilter(Intent.ACTION_TIME_TICK)) }
+    onDispose { runCatching { context.unregisterReceiver(tick) } }
+  }
+
+  LaunchedEffect(cfg.lockShowSeconds) {
+    if (cfg.lockShowSeconds) {
+      while (true) {
+        now = LocalDateTime.now()
+        delay(1000L)
+      }
+    }
+  }
+
+  val (accent1, accent2) = when (cfg.accentTheme) {
+    AdiAccentTheme.AURORA -> Color(0xFF5EEAD4) to Color(0xFFB388FF)
+    AdiAccentTheme.EMERALD -> Color(0xFF34D399) to Color(0xFF2DD4BF)
+    AdiAccentTheme.SUNSET -> Color(0xFFFDBA74) to Color(0xFFFB7185)
+    AdiAccentTheme.OCEAN -> Color(0xFF38BDF8) to Color(0xFF6366F1)
+    AdiAccentTheme.MONO -> Color(0xFFE5E7EB) to Color(0xFF9CA3AF)
+  }
+
+  val showAurora = cfg.lockWallpaperEffect == AdiLockWallpaperEffect.AMBIENT_AURORA
+  val isOled = cfg.lockWallpaperEffect == AdiLockWallpaperEffect.OLED_AOD
+
+  val phase: Float = if (!showAurora) {
+    0f
+  } else {
+    val transition = rememberInfiniteTransition(label = "lock_aurora")
+    val anim by transition.animateFloat(
+      initialValue = 0f,
+      targetValue = (2f * PI).toFloat(),
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 14_000, easing = LinearEasing),
+        repeatMode = RepeatMode.Restart,
+      ),
+      label = "aurora_phase",
+    )
+    anim
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        when {
+          isOled -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
+          cfg.lockWallpaperEffect == AdiLockWallpaperEffect.GLASS_VIGNETTE -> Brush.verticalGradient(
+            listOf(Color(0xD9060912), Color(0x88080D1B), Color(0xE6050811)),
+          )
+          else -> Brush.verticalGradient(
+            listOf(Color(0xAA050812), Color(0x45050812), Color(0xC8050812)),
+          )
+        },
+      )
+      .pointerInput(Unit) {
+        detectVerticalDragGestures { _, dragAmount ->
+          if (dragAmount < -45f) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onUnlock()
+          }
+        }
+      },
+  ) {
+    if (showAurora) {
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val c1 = Offset(w * (0.28f + 0.14f * cos(phase)), h * (0.26f + 0.08f * sin(phase)))
+        drawCircle(
+          brush = Brush.radialGradient(
+            listOf(accent1.copy(alpha = 0.35f), Color.Transparent),
+            center = c1,
+            radius = w * 0.72f,
+          ),
+          radius = w * 0.72f,
+          center = c1,
+        )
+        val c2 = Offset(w * (0.76f + 0.10f * sin(phase)), h * (0.58f + 0.09f * cos(phase)))
+        drawCircle(
+          brush = Brush.radialGradient(
+            listOf(accent2.copy(alpha = 0.28f), Color.Transparent),
+            center = c2,
+            radius = w * 0.68f,
+          ),
+          radius = w * 0.68f,
+          center = c2,
+        )
+      }
+    }
+
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .safeDrawingPadding()
+        .padding(horizontal = 24.dp, vertical = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      // TOP: Date + Depth 3D Clock + Weather/Battery Pills
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(top = 28.dp)
+          .graphicsLayer {
+            if (useTilt) {
+              rotationY = tiltX * 7f
+              rotationX = tiltY * 5f
+              translationX = tiltX * 26f
+              translationY = tiltY * 18f
+              cameraDistance = 14f * density
+            }
+          },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")),
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+          color = Color.White.copy(alpha = 0.88f),
+        )
+
+        val shadow = if (cfg.lockDepthShadow) {
+          Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 8f), blurRadius = 22f)
+        } else {
+          null
+        }
+
+        when (cfg.lockClockStyle) {
+          AdiLockClockStyle.STACKED_DEPTH -> {
+            val hourFmt = if (cfg.clock24Hour) "HH" else "hh"
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(
+                text = now.format(DateTimeFormatter.ofPattern(hourFmt)),
+                fontSize = 112.sp,
+                lineHeight = 98.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
+              )
+              Text(
+                text = now.format(DateTimeFormatter.ofPattern("mm")),
+                fontSize = 112.sp,
+                lineHeight = 98.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent1.copy(alpha = 0.92f),
+                style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
+              )
+            }
+          }
+          AdiLockClockStyle.MINIMAL_LINE -> {
+            val pat = when {
+              cfg.clock24Hour && cfg.lockShowSeconds -> "HH:mm:ss"
+              cfg.clock24Hour -> "HH:mm"
+              cfg.lockShowSeconds -> "h:mm:ss"
+              else -> "h:mm"
+            }
+            Text(
+              text = now.format(DateTimeFormatter.ofPattern(pat)),
+              fontSize = 72.sp,
+              fontWeight = FontWeight.Thin,
+              color = Color.White,
+              style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
+            )
+          }
+          AdiLockClockStyle.ANALOG_GLASS -> {
+            AnalogGlassClock(now = now, accent = accent1, showSeconds = cfg.lockShowSeconds)
+          }
+          AdiLockClockStyle.NEON_GLOW -> {
+            val pat = if (cfg.clock24Hour) "HH:mm" else "h:mm"
+            Text(
+              text = now.format(DateTimeFormatter.ofPattern(pat)),
+              fontSize = 84.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = accent1,
+              style = MaterialTheme.typography.displayLarge.copy(
+                shadow = Shadow(color = accent1.copy(alpha = 0.75f), offset = Offset.Zero, blurRadius = 38f),
+              ),
+            )
+          }
+        }
+
+        // Glance Pills (Weather + Battery)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (cfg.lockShowWeather && weather != null) {
+            LockGlassPill(text = weather.formatCompact(cfg.weatherCelsius), color = accent1)
+          }
+          if (cfg.lockShowBattery) {
+            LockGlassPill(text = "$batteryPercent%", color = Color.White)
+          }
+        }
+      }
+
+      // MIDDLE: Notification Peek Stack
+      if (cfg.lockShowNotifications && notifs.isNotEmpty()) {
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          notifs.take(3).forEach { notif ->
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(18.dp),
+              color = Color(0x9E0B1120),
+              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+            ) {
+              Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(
+                  text = "${notif.appName} • ${notif.title}",
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                  color = accent1,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                if (notif.text.isNotEmpty()) {
+                  Text(
+                    text = notif.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.90f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+            }
+          }
+        }
+      } else {
+        Spacer(modifier = Modifier.height(1.dp))
+      }
+
+      // BOTTOM: Corner Shortcuts + Swipe-Up Unlock Handle
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        if (cfg.lockShowShortcuts) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Surface(
+              shape = CircleShape,
+              color = Color(0x9E0B1120),
+              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+            ) {
+              IconButton(
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  runCatching {
+                    context.startActivity(
+                      Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                  }
+                },
+              ) {
+                Icon(Icons.Default.CameraAlt, contentDescription = "Camera", tint = Color.White)
+              }
+            }
+            Surface(
+              shape = CircleShape,
+              color = Color(0x9E0B1120),
+              border = BorderStroke(1.dp, accent1.copy(alpha = 0.55f)),
+            ) {
+              IconButton(
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onUnlock()
+                },
+              ) {
+                Icon(Icons.Default.LockOpen, contentDescription = "Unlock", tint = accent1)
+              }
+            }
+          }
+        }
+
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Default.KeyboardArrowUp,
+            contentDescription = "Swipe up to unlock",
+            tint = Color.White.copy(alpha = 0.78f),
+            modifier = Modifier.size(20.dp),
+          )
+          Text(
+            text = "Swipe up to unlock",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.75f),
+          )
+          Box(
+            modifier = Modifier
+              .width(56.dp)
+              .height(4.dp)
+              .clip(CircleShape)
+              .background(Color.White.copy(alpha = 0.55f)),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AnalogGlassClock(
+  now: LocalDateTime,
+  accent: Color,
+  showSeconds: Boolean,
+) {
+  Box(
+    modifier = Modifier
+      .size(196.dp)
+      .clip(CircleShape)
+      .background(Color(0x800B1120)),
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+      val radius = size.minDimension / 2f
+      val center = Offset(size.width / 2f, size.height / 2f)
+
+      // Outer glass dial ring
+      drawCircle(
+        color = Color.White.copy(alpha = 0.35f),
+        radius = radius,
+        center = center,
+        style = Stroke(width = 2.dp.toPx()),
+      )
+
+      // 12 hour tick marks
+      for (i in 0 until 12) {
+        val angle = (i * 30.0 - 90.0) * PI / 180.0
+        val inner = if (i % 3 == 0) radius - 16.dp.toPx() else radius - 9.dp.toPx()
+        drawLine(
+          color = if (i % 3 == 0) accent else Color.White.copy(alpha = 0.6f),
+          start = Offset(center.x + (inner * cos(angle)).toFloat(), center.y + (inner * sin(angle)).toFloat()),
+          end = Offset(center.x + ((radius - 3.dp.toPx()) * cos(angle)).toFloat(), center.y + ((radius - 3.dp.toPx()) * sin(angle)).toFloat()),
+          strokeWidth = if (i % 3 == 0) 3.dp.toPx() else 1.5.dp.toPx(),
+          cap = StrokeCap.Round,
+        )
+      }
+
+      // Hour hand
+      val hourAngle = (((now.hour % 12) + now.minute / 60.0) * 30.0 - 90.0) * PI / 180.0
+      drawLine(
+        color = Color.White,
+        start = center,
+        end = Offset(
+          center.x + (radius * 0.50f * cos(hourAngle)).toFloat(),
+          center.y + (radius * 0.50f * sin(hourAngle)).toFloat(),
+        ),
+        strokeWidth = 5.dp.toPx(),
+        cap = StrokeCap.Round,
+      )
+
+      // Minute hand
+      val minAngle = ((now.minute + now.second / 60.0) * 6.0 - 90.0) * PI / 180.0
+      drawLine(
+        color = Color.White.copy(alpha = 0.92f),
+        start = center,
+        end = Offset(
+          center.x + (radius * 0.72f * cos(minAngle)).toFloat(),
+          center.y + (radius * 0.72f * sin(minAngle)).toFloat(),
+        ),
+        strokeWidth = 3.5.dp.toPx(),
+        cap = StrokeCap.Round,
+      )
+
+      // Second hand
+      if (showSeconds) {
+        val secAngle = (now.second * 6.0 - 90.0) * PI / 180.0
+        drawLine(
+          color = accent,
+          start = center,
+          end = Offset(
+            center.x + (radius * 0.80f * cos(secAngle)).toFloat(),
+            center.y + (radius * 0.80f * sin(secAngle)).toFloat(),
+          ),
+          strokeWidth = 1.8.dp.toPx(),
+          cap = StrokeCap.Round,
+        )
+      }
+
+      drawCircle(color = accent, radius = 5.dp.toPx(), center = center)
+    }
+  }
+}
+
+@Composable
+private fun LockGlassPill(text: String, color: Color) {
+  Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = Color(0x9E0B1120),
+    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+  ) {
+    Text(
+      text = text,
+      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+      color = color,
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+    )
+  }
+}
+
+private fun readBatteryPct(context: Context): Int {
+  val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+  val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+  val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+  return if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt() else 100
+}

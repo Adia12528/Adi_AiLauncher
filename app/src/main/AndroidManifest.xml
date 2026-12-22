@@ -46,6 +46,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.lock.AdiLockScreenActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Adi" />
+
         <service
             android:name=".agent.accessibility.AdiAccessibilityService"
             android:exported="true"

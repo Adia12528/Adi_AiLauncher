@@ -154,6 +154,7 @@ import com.aioperatingsys.adi.data.prefs.AdiIconShape
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
 import com.aioperatingsys.adi.data.weather.AdiWeatherRepository
 import com.aioperatingsys.adi.data.weather.WeatherSnapshot
+import com.aioperatingsys.adi.ui.lock.AdiLockScreenActivity
 import com.aioperatingsys.adi.ui.settings.AdiSettingsActivity
 import com.aioperatingsys.adi.ui.settings.AdiSettingsSheet
 import com.aioperatingsys.adi.ui.settings.SettingsTab
@@ -2557,6 +2558,11 @@ private fun HomeLongPressMenuSheet(
         }
       }
 
+      val sheetContext = LocalContext.current
+      HomeMenuActionRow("Adi Lock Screen (3D & Depth)", "Launch 3D tilt-parallax clock & AOD showcase") {
+        onDismiss()
+        sheetContext.startActivity(Intent(sheetContext, AdiLockScreenActivity::class.java))
+      }
       HomeMenuActionRow("Open Full Adi Settings App", "Search all AI, battery, focus & system settings") {
         onOpenFullSettings()
       }
