@@ -473,12 +473,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     })
   }
 
-  fun lockScreenWithGesture() {
-    if (!_customization.value.doubleTapToLock) return
+  fun lockScreenWithGesture(): Boolean {
+    if (!_customization.value.doubleTapToLock) return true
     val locked = AdiAccessibilityService.instance?.lockScreen() ?: false
-    if (!locked) {
-      _statusMessage.value = "Enable Accessibility Agent in Setup to use double-tap lock."
-    }
+    return locked
   }
 
   fun openNotificationsWithGesture() {

@@ -1,6 +1,6 @@
 {
-  "versionCode": 24,
-  "versionName": "3.5.1",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.5.1.apk",
-  "changelog": "Fixed Lock Screen swipe-up unlock with smooth drag tracking & snap-back, live battery/charging updates, ON_RESUME settings reload, main-thread TorchCallback, 3D tilt depth halo, non-clipping stacked clock, and inline style/effect feedback pill."
+  "versionCode": 25,
+  "versionName": "3.6.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.6.0.apk",
+  "changelog": "Redesigned app long-press window (frosted glass AppContextMenuDialog with icon header, category badge, 4-up quick tiles, Play Store & Share actions), dark frosted Rename dialog, Lock Screen BackHandler protection, and double-tap lock fallback to Adi Lock Screen."
 }

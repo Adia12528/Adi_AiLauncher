@@ -17,6 +17,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -165,6 +166,12 @@ private fun AdiLockScreenContent(
   fun showFeedback(msg: String) {
     feedbackText = msg
     feedbackNonce++
+  }
+
+  // Prevent accidental Back button/gesture from dismissing the Lock Screen
+  BackHandler {
+    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    showFeedback("Swipe up or tap Unlock")
   }
 
   LaunchedEffect(feedbackNonce) {

@@ -500,7 +500,9 @@ fun MainScreen(
                 onDoubleTap = {
                   if (cfg.doubleTapToLock) {
                     triggerHaptic()
-                    viewModel.lockScreenWithGesture()
+                    if (!viewModel.lockScreenWithGesture()) {
+                      context.startActivity(Intent(context, AdiLockScreenActivity::class.java))
+                    }
                   }
                 },
               )
@@ -1353,59 +1355,46 @@ fun MainScreen(
 
       contextMenuApp?.let { targetApp ->
         val isPinned = targetApp.packageName in uiState.pinnedPackages
-        AlertDialog(
-          onDismissRequest = { contextMenuApp = null },
-          title = { Text(targetApp.label) },
-          text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              TextButton(
-                onClick = {
-                  viewModel.togglePinApp(targetApp)
-                  contextMenuApp = null
-                },
-              ) {
-                Text(if (isPinned) "Unpin from Dock" else "Pin to Dock")
-              }
-              TextButton(
-                onClick = {
-                  renameTargetApp = targetApp
-                  renameDraft = targetApp.label
-                  contextMenuApp = null
-                },
-              ) {
-                Text("Rename App")
-              }
-              TextButton(
-                onClick = {
-                  viewModel.openAppInfo(targetApp.packageName)
-                  contextMenuApp = null
-                },
-              ) {
-                Text("App Info")
-              }
-              TextButton(
-                onClick = {
-                  viewModel.toggleHideApp(targetApp)
-                  contextMenuApp = null
-                },
-              ) {
-                Text("Hide from Drawer")
-              }
-              TextButton(
-                onClick = {
-                  viewModel.uninstallApp(targetApp.packageName)
-                  contextMenuApp = null
-                },
-              ) {
-                Text("Uninstall", color = MaterialTheme.colorScheme.error)
-              }
-            }
+        AppContextMenuDialog(
+          app = targetApp,
+          isPinned = isPinned,
+          iconShape = appIconShape,
+          monochromeFilter = if (cfg.monochromeIcons) MonochromeFilter else null,
+          accentColor = themePrimary,
+          onOpen = {
+            triggerHaptic()
+            contextMenuApp = null
+            showDrawer = false
+            expandedFolder = null
+            viewModel.launchApp(targetApp)
           },
-          confirmButton = {
-            TextButton(onClick = { contextMenuApp = null }) {
-              Text("Close")
-            }
+          onTogglePin = {
+            triggerHaptic()
+            viewModel.togglePinApp(targetApp)
+            contextMenuApp = null
           },
+          onRename = {
+            triggerHaptic()
+            renameTargetApp = targetApp
+            renameDraft = targetApp.label
+            contextMenuApp = null
+          },
+          onAppInfo = {
+            triggerHaptic()
+            viewModel.openAppInfo(targetApp.packageName)
+            contextMenuApp = null
+          },
+          onHide = {
+            triggerHaptic()
+            viewModel.toggleHideApp(targetApp)
+            contextMenuApp = null
+          },
+          onUninstall = {
+            triggerHaptic()
+            viewModel.uninstallApp(targetApp.packageName)
+            contextMenuApp = null
+          },
+          onDismiss = { contextMenuApp = null },
         )
       }
 
@@ -1431,6 +1420,9 @@ fun MainScreen(
       renameTargetApp?.let { target ->
         AlertDialog(
           onDismissRequest = { renameTargetApp = null },
+          containerColor = Color(0xF00B1222),
+          titleContentColor = Color.White,
+          textContentColor = Color(0xFFD6E0F5),
           title = { Text("Rename App") },
           text = {
             OutlinedTextField(
@@ -1450,7 +1442,7 @@ fun MainScreen(
             ) { Text("Save") }
           },
           dismissButton = {
-            TextButton(onClick = { renameTargetApp = null }) { Text("Cancel") }
+            TextButton(onClick = { renameTargetApp = null }) { Text("Cancel", color = Color(0xFFD6E0F5)) }
           },
         )
       }
