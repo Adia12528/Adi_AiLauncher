@@ -12,17 +12,25 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.BatteryManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -129,6 +137,7 @@ class AdiLockScreenActivity : ComponentActivity() {
       ) {
         AdiLockScreenContent(
           initialCfg = cfg,
+          onLoadCfg = { store.load() },
           onSaveCfg = { store.save(it) },
           onUnlock = { finish() },
         )
@@ -140,6 +149,7 @@ class AdiLockScreenActivity : ComponentActivity() {
 @Composable
 private fun AdiLockScreenContent(
   initialCfg: com.aioperatingsys.adi.data.prefs.LauncherCustomization,
+  onLoadCfg: () -> com.aioperatingsys.adi.data.prefs.LauncherCustomization,
   onSaveCfg: (com.aioperatingsys.adi.data.prefs.LauncherCustomization) -> Unit,
   onUnlock: () -> Unit,
 ) {
@@ -149,6 +159,31 @@ private fun AdiLockScreenContent(
   val haptics = LocalHapticFeedback.current
   val notifs by AdiNotificationListenerService.notifications.collectAsState()
   var weather by remember { mutableStateOf(AdiWeatherRepository.loadCached(context)) }
+  var feedbackText by remember { mutableStateOf<String?>(null) }
+  var feedbackNonce by remember { mutableStateOf(0) }
+
+  fun showFeedback(msg: String) {
+    feedbackText = msg
+    feedbackNonce++
+  }
+
+  LaunchedEffect(feedbackNonce) {
+    if (feedbackText != null) {
+      delay(1600L)
+      feedbackText = null
+    }
+  }
+
+  // Reload customization if user returns from AdiSettingsActivity (singleTop)
+  DisposableEffect(lifecycleOwner) {
+    val obs = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        cfg = onLoadCfg()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(obs)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+  }
 
   LaunchedEffect(cfg.lockShowWeather, cfg.weatherCity) {
     if (cfg.lockShowWeather) {
@@ -157,7 +192,45 @@ private fun AdiLockScreenContent(
   }
 
   var now by remember { mutableStateOf(LocalDateTime.now()) }
-  val (batteryPercent, isCharging) = remember { readBatteryStatus(context) }
+  var batteryState by remember { mutableStateOf(readBatteryStatus(context)) }
+  val (batteryPercent, isCharging) = batteryState
+
+  // Live battery & charging updates while Lock Screen is visible
+  DisposableEffect(context) {
+    val rx = object : BroadcastReceiver() {
+      override fun onReceive(c: Context?, intent: Intent?) {
+        intent ?: return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt() else batteryState.first
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        batteryState = pct to charging
+      }
+    }
+    runCatching { context.registerReceiver(rx, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
+    onDispose { runCatching { context.unregisterReceiver(rx) } }
+  }
+
+  // Smooth swipe-up drag-to-unlock state
+  var rawDragY by remember { mutableFloatStateOf(0f) }
+  var isDragging by remember { mutableStateOf(false) }
+  var unlocking by remember { mutableStateOf(false) }
+  val dragOffsetY by animateFloatAsState(
+    targetValue = rawDragY,
+    animationSpec = if (isDragging) spring(stiffness = Spring.StiffnessHigh) else spring(
+      dampingRatio = Spring.DampingRatioMediumBouncy,
+      stiffness = Spring.StiffnessMedium,
+    ),
+    label = "lock_drag_y",
+  )
+
+  fun triggerUnlock() {
+    if (unlocking) return
+    unlocking = true
+    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    onUnlock()
+  }
 
   // Hardware Flashlight / Torch controller (no camera permission needed on API 31+)
   val cameraMgr = remember(context) { context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager }
@@ -181,7 +254,7 @@ private fun AdiLockScreenContent(
         if (cameraId == torchCameraId) torchOn = enabled
       }
     }
-    runCatching { cameraMgr.registerTorchCallback(callback, null) }
+    runCatching { cameraMgr.registerTorchCallback(callback, Handler(Looper.getMainLooper())) }
     onDispose {
       runCatching { cameraMgr.unregisterTorchCallback(callback) }
     }
@@ -301,17 +374,37 @@ private fun AdiLockScreenContent(
             val updated = cfg.copy(lockWallpaperEffect = next)
             cfg = updated
             onSaveCfg(updated)
-            android.widget.Toast.makeText(context, "Effect: ${next.label}", android.widget.Toast.LENGTH_SHORT).show()
+            showFeedback("Effect: ${next.label}")
           },
         )
       }
       .pointerInput(Unit) {
-        detectVerticalDragGestures { _, dragAmount ->
-          if (dragAmount < -45f) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onUnlock()
-          }
-        }
+        detectVerticalDragGestures(
+          onDragStart = {
+            isDragging = true
+          },
+          onVerticalDrag = { _, dragAmount ->
+            if (unlocking) return@detectVerticalDragGestures
+            val next = (rawDragY + dragAmount).coerceAtMost(0f)
+            rawDragY = next
+            // Unlock immediately on a crisp upward flick or after dragging far enough
+            if (next < -260f || (dragAmount < -48f && next < -80f)) {
+              triggerUnlock()
+            }
+          },
+          onDragEnd = {
+            isDragging = false
+            if (rawDragY < -140f) {
+              triggerUnlock()
+            } else {
+              rawDragY = 0f
+            }
+          },
+          onDragCancel = {
+            isDragging = false
+            rawDragY = 0f
+          },
+        )
       },
   ) {
     if (showAurora) {
@@ -339,11 +432,32 @@ private fun AdiLockScreenContent(
           center = c2,
         )
       }
+    } else if (useTilt) {
+      // Counter-shifting ambient depth halo sells the 3D tilt parallax even on static wallpapers
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        val haloCenter = Offset(
+          x = size.width * 0.5f - tiltX * size.width * 0.08f,
+          y = size.height * 0.28f - tiltY * size.height * 0.06f,
+        )
+        drawCircle(
+          brush = Brush.radialGradient(
+            listOf(accent1.copy(alpha = 0.20f), Color.Transparent),
+            center = haloCenter,
+            radius = size.width * 0.62f,
+          ),
+          radius = size.width * 0.62f,
+          center = haloCenter,
+        )
+      }
     }
 
     Column(
       modifier = Modifier
         .fillMaxSize()
+        .graphicsLayer {
+          translationY = dragOffsetY
+          alpha = (1f + dragOffsetY / 900f).coerceIn(0.35f, 1f)
+        }
         .safeDrawingPadding()
         .padding(horizontal = 24.dp, vertical = 20.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -389,6 +503,7 @@ private fun AdiLockScreenContent(
               val updated = cfg.copy(lockClockStyle = next)
               cfg = updated
               onSaveCfg(updated)
+              showFeedback("Clock: ${next.label}")
             }
             .padding(horizontal = 12.dp, vertical = 4.dp),
           contentAlignment = Alignment.Center,
@@ -396,19 +511,26 @@ private fun AdiLockScreenContent(
           when (cfg.lockClockStyle) {
             AdiLockClockStyle.STACKED_DEPTH -> {
               val hourFmt = if (cfg.clock24Hour) "HH" else "hh"
-              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy((-4).dp),
+              ) {
                 Text(
                   text = now.format(DateTimeFormatter.ofPattern(hourFmt)),
-                  fontSize = 112.sp,
-                  lineHeight = 98.sp,
+                  fontSize = 104.sp,
+                  lineHeight = 96.sp,
+                  maxLines = 1,
+                  softWrap = false,
                   fontWeight = FontWeight.Bold,
                   color = Color.White,
                   style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
                 )
                 Text(
                   text = now.format(DateTimeFormatter.ofPattern("mm")),
-                  fontSize = 112.sp,
-                  lineHeight = 98.sp,
+                  fontSize = 104.sp,
+                  lineHeight = 96.sp,
+                  maxLines = 1,
+                  softWrap = false,
                   fontWeight = FontWeight.Bold,
                   color = accent1.copy(alpha = 0.92f),
                   style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
@@ -583,7 +705,7 @@ private fun AdiLockScreenContent(
                   val updated = cfg.copy(lockWallpaperEffect = next)
                   cfg = updated
                   onSaveCfg(updated)
-                  android.widget.Toast.makeText(context, "Effect: ${next.label}", android.widget.Toast.LENGTH_SHORT).show()
+                  showFeedback("Effect: ${next.label}")
                 },
               ) {
                 Icon(Icons.Default.Palette, contentDescription = "Cycle wallpaper effect", tint = accent1)
@@ -595,15 +717,20 @@ private fun AdiLockScreenContent(
               border = BorderStroke(1.dp, accent1.copy(alpha = 0.55f)),
             ) {
               IconButton(
-                onClick = {
-                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                  onUnlock()
-                },
+                onClick = { triggerUnlock() },
               ) {
                 Icon(Icons.Default.LockOpen, contentDescription = "Unlock", tint = accent1)
               }
             }
           }
+        }
+
+        AnimatedVisibility(
+          visible = feedbackText != null,
+          enter = fadeIn(),
+          exit = fadeOut(),
+        ) {
+          LockGlassPill(text = feedbackText.orEmpty(), color = accent1)
         }
 
         Column(

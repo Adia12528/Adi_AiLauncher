@@ -1,6 +1,6 @@
 {
-  "versionCode": 23,
-  "versionName": "3.5.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.5.0.apk",
-  "changelog": "Added hardware Flashlight toggle with live TorchCallback sync on the 3D Lock Screen, plus tap-to-expand Lock Screen notification cards."
+  "versionCode": 24,
+  "versionName": "3.5.1",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.5.1.apk",
+  "changelog": "Fixed Lock Screen swipe-up unlock with smooth drag tracking & snap-back, live battery/charging updates, ON_RESUME settings reload, main-thread TorchCallback, 3D tilt depth halo, non-clipping stacked clock, and inline style/effect feedback pill."
 }
