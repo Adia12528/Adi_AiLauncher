@@ -170,19 +170,19 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private val QUICK_SUGGESTIONS = listOf(
-  "Open Wi-Fi",
-  "Set 7 AM alarm",
-  "YouTube lo-fi beats",
-  "Summarize screen",
+  "Wi-Fi",
+  "7 AM alarm",
+  "Lo-fi music",
+  "Focus mode",
 )
 
-private val DeepBgTop = Color(0xFF070A12)
-private val DeepBgBottom = Color(0xFF0E1526)
-private val GlassFill = Color(0x28FFFFFF)
-private val GlassBorder = Color(0x38FFFFFF)
-private val HighContrastFill = Color(0xFF121A2B)
+private val DeepBgTop = Color(0xFF060911)
+private val DeepBgBottom = Color(0xFF0C1222)
+private val GlassFill = Color(0x990B1120)
+private val GlassBorder = Color(0x40FFFFFF)
+private val HighContrastFill = Color(0xFF0E1526)
 private val HighContrastBorder = Color(0xB3FFFFFF)
-private val SubtleText = Color(0xFFB7C4E0)
+private val SubtleText = Color(0xFFE2E8F0)
 private val AccentCyan = Color(0xFF5EEAD4)
 private val AccentBlue = Color(0xFF7C9EFF)
 private val AccentViolet = Color(0xFFB388FF)
@@ -494,11 +494,26 @@ fun MainScreen(
               )
             }
             .pointerInput(cfg.swipeDownNotifications) {
-              detectVerticalDragGestures { _, dragAmount ->
-                if (dragAmount < -36f) {
-                  showDrawer = true
-                } else if (dragAmount > 44f && cfg.swipeDownNotifications) {
-                  viewModel.openNotificationsWithGesture()
+              awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var totalDy = 0f
+                var totalDx = 0f
+                while (true) {
+                  val event = awaitPointerEvent()
+                  val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                  if (!change.pressed) break
+                  totalDy += change.position.y - change.previousPosition.y
+                  totalDx += change.position.x - change.previousPosition.x
+                  if (kotlin.math.abs(totalDy) > 120f && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.4f) {
+                    if (totalDy < -120f) {
+                      triggerHaptic()
+                      showDrawer = true
+                      break
+                    } else if (totalDy > 140f && cfg.swipeDownNotifications) {
+                      viewModel.openNotificationsWithGesture()
+                      break
+                    }
+                  }
                 }
               }
             },
@@ -526,7 +541,7 @@ fun MainScreen(
                 AdiWorkspacePage(
                   apps = uiState.visibleApps,
                   iconShape = appIconShape,
-                  surfaceFill = if (cfg.highContrastMode) HighContrastFill else Color(0x360E1629),
+                  surfaceFill = if (cfg.highContrastMode) HighContrastFill else Color(0x9E0A101F),
                   accentColor = themePrimary,
                   monochromeFilter = if (cfg.monochromeIcons) MonochromeFilter else null,
                   todayLaunchCount = uiState.todayLaunchCount,
@@ -641,8 +656,8 @@ fun MainScreen(
                 if (cfg.showSystemStatusWidget) {
                   Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = surfaceFill,
-                    border = BorderStroke(1.dp, surfaceBorder),
+                    color = Color(0x80090E1A),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                   ) {
                     val chargeLabel = if (uiState.isCharging) " • Charging" else ""
                     val agentLabel = if (uiState.isAccessibilityEnabled) "Agent On" else "Agent Off"
@@ -655,8 +670,8 @@ fun MainScreen(
                     }
                     Text(
                       text = "${uiState.batteryPercent}%$chargeLabel • $agentLabel$focusLabel$ecoLabel$notifBadge",
-                      style = MaterialTheme.typography.labelSmall,
-                      color = if (uiState.isLowPowerActive || cfg.focusModeEnabled || uiState.isAccessibilityEnabled) themePrimary else SubtleText,
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                      color = if (uiState.isLowPowerActive || cfg.focusModeEnabled || uiState.isAccessibilityEnabled) themePrimary else Color.White.copy(alpha = 0.90f),
                       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                   }
@@ -1069,14 +1084,19 @@ fun MainScreen(
                 } else {
                   Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = if (cfg.highContrastMode) HighContrastFill else Color(0x1EFFFFFF),
-                    border = BorderStroke(1.dp, surfaceBorder),
+                    shape = RoundedCornerShape(28.dp),
+                    color = if (cfg.highContrastMode) HighContrastFill else Color(0x9E0A101F),
+                    border = BorderStroke(
+                      1.dp,
+                      Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.12f)),
+                      ),
+                    ),
                   ) {
                     Row(
                       modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 6.dp, vertical = 10.dp),
                       horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                       quickApps.forEach { app ->
@@ -1096,7 +1116,7 @@ fun MainScreen(
                             triggerHaptic()
                             contextMenuApp = app
                           },
-                          modifier = Modifier.width(if (cfg.largeTouchTargets) 72.dp else 64.dp),
+                          modifier = Modifier.weight(1f),
                         )
                       }
                     }
@@ -1478,7 +1498,12 @@ private fun AdiAmbientBackground(
   val bgBrush = when {
     ultraLowPower -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
     useSystemWallpaper -> Brush.verticalGradient(
-      listOf(Color(0x66050812), Color(0x40050812), Color(0x99050812)),
+      listOf(
+        Color(0x9E050812),
+        Color(0x38050812),
+        Color(0x55050812),
+        Color(0xC2050812),
+      ),
     )
     highContrast -> Brush.verticalGradient(listOf(Color(0xFF04060B), Color(0xFF070A12)))
     else -> Brush.verticalGradient(listOf(DeepBgTop, DeepBgBottom))
@@ -1661,8 +1686,8 @@ private fun GlowingCommandBar(
       focusedTextColor = Color.White,
       unfocusedTextColor = Color.White,
       cursorColor = AccentCyan,
-      focusedContainerColor = if (highContrast) HighContrastFill else Color(0x36162038),
-      unfocusedContainerColor = if (highContrast) HighContrastFill else Color(0x28131B2E),
+      focusedContainerColor = if (highContrast) HighContrastFill else Color(0xCC0A101F),
+      unfocusedContainerColor = if (highContrast) HighContrastFill else Color(0xA60A101F),
       focusedBorderColor = Color.Transparent,
       unfocusedBorderColor = Color.Transparent,
     ),

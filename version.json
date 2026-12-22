@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "2.0.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.0.0.apk",
-  "changelog": "Major v2.0.0 flagship redesign! Your REAL phone wallpaper shines through frosted glass, 2-page swipeable Home (Focus Home ↔ Your Space), Smart 2x2 bouncy App Folders with expanded glass overlays, and animated pill page indicator!"
+  "versionCode": 12,
+  "versionName": "2.1.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.1.0.apk",
+  "changelog": "Visual polish pass from real device screenshots! Rich dark frosted glass contrast over real wallpaper, cleaner Home layout (no duplicate chip clutter, wider dock labels), reliable swipe-up App Drawer gesture, and fixed Play Store folder categorization."
 }

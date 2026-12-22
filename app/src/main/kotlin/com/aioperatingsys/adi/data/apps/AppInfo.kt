@@ -114,7 +114,10 @@ class AppRepository(private val context: Context) {
       ) || hasAny(listOf("youtube", "spotify", "music", "photos", "camera", "gallery", "netflix", "prime", "hotstar", "jio", "vlc", "podcast", "audio", "video", "mxplayer", "capcut", "snapseed", "lightroom", "twitch")) ->
         AppCategory.MEDIA
 
-      hasAny(listOf("pay", "bank", "upi", "wallet", "paytm", "phonepe", "gpay", "amazon", "flipkart", "myntra", "meesho", "zomato", "swiggy", "uber", "ola", "shop", "store", "cred", "groww", "zerodha", "finance", "money")) ->
+      hasAny(listOf("vending", "playstore")) ->
+        AppCategory.TOOLS
+
+      hasAny(listOf("pay", "bank", "upi", "wallet", "paytm", "phonepe", "gpay", "amazon", "flipkart", "myntra", "meesho", "zomato", "swiggy", "uber", "ola", "shop", "cred", "groww", "zerodha", "finance", "money")) ->
         AppCategory.FINANCE
 
       appInfo?.category == ApplicationInfo.CATEGORY_PRODUCTIVITY ||
