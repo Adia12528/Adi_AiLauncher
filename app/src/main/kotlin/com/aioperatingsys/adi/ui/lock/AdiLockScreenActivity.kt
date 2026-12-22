@@ -8,6 +8,8 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.os.BatteryManager
 import android.os.Bundle
 import android.provider.MediaStore
@@ -44,6 +46,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.FlashlightOff
+import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Palette
@@ -154,6 +158,34 @@ private fun AdiLockScreenContent(
 
   var now by remember { mutableStateOf(LocalDateTime.now()) }
   val (batteryPercent, isCharging) = remember { readBatteryStatus(context) }
+
+  // Hardware Flashlight / Torch controller (no camera permission needed on API 31+)
+  val cameraMgr = remember(context) { context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager }
+  val torchCameraId = remember(cameraMgr) {
+    runCatching {
+      cameraMgr?.cameraIdList?.firstOrNull { id ->
+        val chars = cameraMgr.getCameraCharacteristics(id)
+        chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+          chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+      }
+    }.getOrNull()
+  }
+  var torchOn by remember { mutableStateOf(false) }
+
+  DisposableEffect(cameraMgr, torchCameraId) {
+    if (cameraMgr == null || torchCameraId == null) {
+      return@DisposableEffect onDispose {}
+    }
+    val callback = object : CameraManager.TorchCallback() {
+      override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+        if (cameraId == torchCameraId) torchOn = enabled
+      }
+    }
+    runCatching { cameraMgr.registerTorchCallback(callback, null) }
+    onDispose {
+      runCatching { cameraMgr.unregisterTorchCallback(callback) }
+    }
+  }
 
   // Real 3D tilt parallax values from device accelerometer/gravity sensor
   var tiltX by remember { mutableFloatStateOf(0f) }
@@ -430,25 +462,37 @@ private fun AdiLockScreenContent(
         }
       }
 
-      // MIDDLE: Notification Peek Stack
+      // MIDDLE: Notification Peek Stack (tap to expand/collapse preview)
       if (cfg.lockShowNotifications && notifs.isNotEmpty()) {
+        var expandedNotifKey by remember { mutableStateOf<String?>(null) }
         Column(
           modifier = Modifier.fillMaxWidth(),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           notifs.take(3).forEach { notif ->
+            val key = "${notif.packageName}|${notif.title}|${notif.text.hashCode()}"
+            val expanded = expandedNotifKey == key
             Surface(
-              modifier = Modifier.fillMaxWidth(),
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  expandedNotifKey = if (expanded) null else key
+                },
               shape = RoundedCornerShape(18.dp),
-              color = Color(0x9E0B1120),
-              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+              color = if (expanded) Color(0xC20F172A) else Color(0x9E0B1120),
+              border = BorderStroke(
+                1.dp,
+                if (expanded) accent1.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f),
+              ),
             ) {
               Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text(
                   text = "${notif.appName} • ${notif.title}",
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                   color = accent1,
-                  maxLines = 1,
+                  maxLines = if (expanded) 2 else 1,
                   overflow = TextOverflow.Ellipsis,
                 )
                 if (notif.text.isNotEmpty()) {
@@ -456,7 +500,7 @@ private fun AdiLockScreenContent(
                     text = notif.text,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.90f),
-                    maxLines = 2,
+                    maxLines = if (expanded) 8 else 2,
                     overflow = TextOverflow.Ellipsis,
                   )
                 }
@@ -496,6 +540,34 @@ private fun AdiLockScreenContent(
                 },
               ) {
                 Icon(Icons.Default.CameraAlt, contentDescription = "Camera", tint = Color.White)
+              }
+            }
+            if (torchCameraId != null) {
+              Surface(
+                shape = CircleShape,
+                color = if (torchOn) accent1.copy(alpha = 0.28f) else Color(0x9E0B1120),
+                border = BorderStroke(
+                  1.dp,
+                  if (torchOn) accent1.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f),
+                ),
+              ) {
+                IconButton(
+                  onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val target = !torchOn
+                    runCatching { cameraMgr?.setTorchMode(torchCameraId, target) }
+                      .onSuccess { torchOn = target }
+                      .onFailure {
+                        android.widget.Toast.makeText(context, "Flashlight unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                      }
+                  },
+                ) {
+                  Icon(
+                    imageVector = if (torchOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                    contentDescription = if (torchOn) "Turn off flashlight" else "Turn on flashlight",
+                    tint = if (torchOn) accent1 else Color.White,
+                  )
+                }
               }
             }
             Surface(
