@@ -171,9 +171,9 @@ import kotlin.math.sin
 
 private val QUICK_SUGGESTIONS = listOf(
   "Wi-Fi",
-  "7 AM alarm",
-  "Lo-fi music",
-  "Focus mode",
+  "Alarm",
+  "Music",
+  "Focus",
 )
 
 private val DeepBgTop = Color(0xFF060911)
@@ -1245,7 +1245,7 @@ fun MainScreen(
         ModalBottomSheet(
           onDismissRequest = { showDrawer = false },
           sheetState = sheetState,
-          containerColor = DeepBgBottom,
+          containerColor = Color(0xF50B1120),
           contentColor = Color.White,
         ) {
           AppDrawerSheet(
@@ -2112,10 +2112,10 @@ private fun AppDrawerSheet(
           focusedTextColor = Color.White,
           unfocusedTextColor = Color.White,
           cursorColor = AccentCyan,
-          focusedContainerColor = Color(0x36162038),
-          unfocusedContainerColor = Color(0x28131B2E),
-          focusedBorderColor = AccentBlue.copy(alpha = 0.6f),
-          unfocusedBorderColor = GlassBorder,
+          focusedContainerColor = Color(0xFF131C30),
+          unfocusedContainerColor = Color(0xFF101829),
+          focusedBorderColor = AccentCyan.copy(alpha = 0.65f),
+          unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
         ),
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentCyan) },
         trailingIcon = {

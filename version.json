@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "2.1.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.1.0.apk",
-  "changelog": "Visual polish pass from real device screenshots! Rich dark frosted glass contrast over real wallpaper, cleaner Home layout (no duplicate chip clutter, wider dock labels), reliable swipe-up App Drawer gesture, and fixed Play Store folder categorization."
+  "versionCode": 13,
+  "versionName": "2.2.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.2.0.apk",
+  "changelog": "Pixel-perfect polish! Zero mid-word chip clipping on Home, richer opaque-dark App Drawer search bar, and a live Status Dashboard header inside Adi Settings."
 }

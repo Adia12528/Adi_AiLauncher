@@ -288,6 +288,44 @@ private fun AdiSettingsAppScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
+        // Live Status Dashboard Header (only on All view)
+        if (q.isEmpty()) {
+          item {
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(18.dp),
+              color = Color(0xFF0E1729),
+              border = BorderStroke(1.dp, Color(0x405EEAD4)),
+            ) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    text = if (cfg.aiMode == AdiAiMode.MANAGED_PROXY && cfg.isProxyConfigured) "Managed AI • Active" else "Manual Key Mode",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color(0xFF5EEAD4),
+                  )
+                  Text(
+                    text = "v$currentVersionName • ${if (cfg.voiceWakeEnabled) "Voice Wake On" else "Voice Wake Off"} • ${if (cfg.focusModeEnabled) "Focus On" else "Normal"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFD6E0F5),
+                  )
+                }
+                Text(
+                  text = "$batteryPercent%",
+                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                  color = Color.White,
+                )
+              }
+            }
+          }
+        }
+
         // 1. AI & Backend Proxy (Zero-Key + Manual BYOK)
         if (matches("ai", "gemini", "proxy", "zero-key", "managed", "api", "key", "byok", "model")) {
           item {

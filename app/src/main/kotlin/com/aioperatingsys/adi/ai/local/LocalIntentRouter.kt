@@ -89,6 +89,10 @@ class LocalIntentRouter {
         return LocalRouteResult.ToggleFocusMode(true)
       "stop focus", "stop focus mode", "disable focus mode", "end focus" ->
         return LocalRouteResult.ToggleFocusMode(false)
+      "music", "lo-fi", "lofi" ->
+        return LocalRouteResult.SearchYouTube("lo-fi beats")
+      "alarm" ->
+        return LocalRouteResult.SetAlarm(7, 0)
       "battery saver", "power saver", "low power", "ultra low power", "enable battery saver" ->
         return LocalRouteResult.ToggleBatterySaver(true)
       "disable battery saver", "normal power", "stop battery saver" ->
