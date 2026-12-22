@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "3.0.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.0.0.apk",
-  "changelog": "Major v3.0.0! New Adi Lock Screen with real 3D tilt-parallax wallpaper effect, 4 Clock Styles (Stacked Depth, Minimal, Analog Glass, Neon Glow), 4 Wallpaper Effects (3D Parallax, Aurora, Glass Vignette, OLED Black), live widgets, corner Camera/Unlock shortcuts & swipe-up unlock!"
+  "versionCode": 19,
+  "versionName": "3.1.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.1.0.apk",
+  "changelog": "Tap Lock Screen clock to cycle styles live (Stacked Depth, Minimal, Analog Glass, Neon Glow), live ⚡ Charging pill status, and silent auto-refreshing weather!"
 }

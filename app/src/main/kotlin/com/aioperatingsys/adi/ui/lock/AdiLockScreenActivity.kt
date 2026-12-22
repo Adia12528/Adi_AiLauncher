@@ -25,6 +25,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,7 +110,8 @@ class AdiLockScreenActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
 
     val prefs = getSharedPreferences("adi_secure_prefs", Context.MODE_PRIVATE)
-    val cfg = LauncherPrefsStore(prefs).load()
+    val store = LauncherPrefsStore(prefs)
+    val cfg = store.load()
 
     setContent {
       MaterialTheme(
@@ -120,7 +122,8 @@ class AdiLockScreenActivity : ComponentActivity() {
         ),
       ) {
         AdiLockScreenContent(
-          cfg = cfg,
+          initialCfg = cfg,
+          onSaveCfg = { store.save(it) },
           onUnlock = { finish() },
         )
       }
@@ -130,17 +133,25 @@ class AdiLockScreenActivity : ComponentActivity() {
 
 @Composable
 private fun AdiLockScreenContent(
-  cfg: com.aioperatingsys.adi.data.prefs.LauncherCustomization,
+  initialCfg: com.aioperatingsys.adi.data.prefs.LauncherCustomization,
+  onSaveCfg: (com.aioperatingsys.adi.data.prefs.LauncherCustomization) -> Unit,
   onUnlock: () -> Unit,
 ) {
+  var cfg by remember { mutableStateOf(initialCfg) }
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val haptics = LocalHapticFeedback.current
   val notifs by AdiNotificationListenerService.notifications.collectAsState()
-  val weather = remember { AdiWeatherRepository.loadCached(context) }
+  var weather by remember { mutableStateOf(AdiWeatherRepository.loadCached(context)) }
+
+  LaunchedEffect(cfg.lockShowWeather, cfg.weatherCity) {
+    if (cfg.lockShowWeather) {
+      weather = AdiWeatherRepository.fetchIfStale(context, cfg.weatherCity)
+    }
+  }
 
   var now by remember { mutableStateOf(LocalDateTime.now()) }
-  val batteryPercent = remember { readBatteryPct(context) }
+  val (batteryPercent, isCharging) = remember { readBatteryStatus(context) }
 
   // Real 3D tilt parallax values from device accelerometer/gravity sensor
   var tiltX by remember { mutableFloatStateOf(0f) }
@@ -320,67 +331,86 @@ private fun AdiLockScreenContent(
           null
         }
 
-        when (cfg.lockClockStyle) {
-          AdiLockClockStyle.STACKED_DEPTH -> {
-            val hourFmt = if (cfg.clock24Hour) "HH" else "hh"
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Tap clock to cycle live between all 4 styles & persist choice
+        Box(
+          modifier = Modifier
+            .clip(RoundedCornerShape(24.dp))
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+              val all = AdiLockClockStyle.entries
+              val next = all[(all.indexOf(cfg.lockClockStyle) + 1) % all.size]
+              val updated = cfg.copy(lockClockStyle = next)
+              cfg = updated
+              onSaveCfg(updated)
+            }
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          when (cfg.lockClockStyle) {
+            AdiLockClockStyle.STACKED_DEPTH -> {
+              val hourFmt = if (cfg.clock24Hour) "HH" else "hh"
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                  text = now.format(DateTimeFormatter.ofPattern(hourFmt)),
+                  fontSize = 112.sp,
+                  lineHeight = 98.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = Color.White,
+                  style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
+                )
+                Text(
+                  text = now.format(DateTimeFormatter.ofPattern("mm")),
+                  fontSize = 112.sp,
+                  lineHeight = 98.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = accent1.copy(alpha = 0.92f),
+                  style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
+                )
+              }
+            }
+            AdiLockClockStyle.MINIMAL_LINE -> {
+              val pat = when {
+                cfg.clock24Hour && cfg.lockShowSeconds -> "HH:mm:ss"
+                cfg.clock24Hour -> "HH:mm"
+                cfg.lockShowSeconds -> "h:mm:ss"
+                else -> "h:mm"
+              }
               Text(
-                text = now.format(DateTimeFormatter.ofPattern(hourFmt)),
-                fontSize = 112.sp,
-                lineHeight = 98.sp,
-                fontWeight = FontWeight.Bold,
+                text = now.format(DateTimeFormatter.ofPattern(pat)),
+                fontSize = 72.sp,
+                fontWeight = FontWeight.Thin,
                 color = Color.White,
                 style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
               )
+            }
+            AdiLockClockStyle.ANALOG_GLASS -> {
+              AnalogGlassClock(now = now, accent = accent1, showSeconds = cfg.lockShowSeconds)
+            }
+            AdiLockClockStyle.NEON_GLOW -> {
+              val pat = if (cfg.clock24Hour) "HH:mm" else "h:mm"
               Text(
-                text = now.format(DateTimeFormatter.ofPattern("mm")),
-                fontSize = 112.sp,
-                lineHeight = 98.sp,
-                fontWeight = FontWeight.Bold,
-                color = accent1.copy(alpha = 0.92f),
-                style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
+                text = now.format(DateTimeFormatter.ofPattern(pat)),
+                fontSize = 84.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = accent1,
+                style = MaterialTheme.typography.displayLarge.copy(
+                  shadow = Shadow(color = accent1.copy(alpha = 0.75f), offset = Offset.Zero, blurRadius = 38f),
+                ),
               )
             }
           }
-          AdiLockClockStyle.MINIMAL_LINE -> {
-            val pat = when {
-              cfg.clock24Hour && cfg.lockShowSeconds -> "HH:mm:ss"
-              cfg.clock24Hour -> "HH:mm"
-              cfg.lockShowSeconds -> "h:mm:ss"
-              else -> "h:mm"
-            }
-            Text(
-              text = now.format(DateTimeFormatter.ofPattern(pat)),
-              fontSize = 72.sp,
-              fontWeight = FontWeight.Thin,
-              color = Color.White,
-              style = MaterialTheme.typography.displayLarge.copy(shadow = shadow),
-            )
-          }
-          AdiLockClockStyle.ANALOG_GLASS -> {
-            AnalogGlassClock(now = now, accent = accent1, showSeconds = cfg.lockShowSeconds)
-          }
-          AdiLockClockStyle.NEON_GLOW -> {
-            val pat = if (cfg.clock24Hour) "HH:mm" else "h:mm"
-            Text(
-              text = now.format(DateTimeFormatter.ofPattern(pat)),
-              fontSize = 84.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = accent1,
-              style = MaterialTheme.typography.displayLarge.copy(
-                shadow = Shadow(color = accent1.copy(alpha = 0.75f), offset = Offset.Zero, blurRadius = 38f),
-              ),
-            )
-          }
         }
 
-        // Glance Pills (Weather + Battery)
+        // Glance Pills (Weather + Battery / Charging)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           if (cfg.lockShowWeather && weather != null) {
-            LockGlassPill(text = weather.formatCompact(cfg.weatherCelsius), color = accent1)
+            LockGlassPill(text = weather!!.formatCompact(cfg.weatherCelsius), color = accent1)
           }
           if (cfg.lockShowBattery) {
-            LockGlassPill(text = "$batteryPercent%", color = Color.White)
+            LockGlassPill(
+              text = if (isCharging) "⚡ $batteryPercent% Charging" else "$batteryPercent%",
+              color = if (isCharging) accent1 else Color.White,
+            )
           }
         }
       }
@@ -598,9 +628,12 @@ private fun LockGlassPill(text: String, color: Color) {
   }
 }
 
-private fun readBatteryPct(context: Context): Int {
+private fun readBatteryStatus(context: Context): Pair<Int, Boolean> {
   val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
   val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
   val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-  return if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt() else 100
+  val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+  val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt() else 100
+  val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+  return pct to charging
 }
