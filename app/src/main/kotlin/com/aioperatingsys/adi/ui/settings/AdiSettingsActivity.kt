@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,14 +29,23 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -64,11 +74,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -195,6 +208,35 @@ private fun AdiSettingsAppScreen(
     ActivityResultContracts.RequestPermission(),
   ) { granted -> isVoice = granted }
 
+  val multiRuntimeLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.RequestMultiplePermissions(),
+  ) { results ->
+    results[Manifest.permission.READ_CONTACTS]?.let { isContacts = it }
+    results[Manifest.permission.RECORD_AUDIO]?.let { isVoice = it }
+  }
+
+  val isAccessibility by AdiAccessibilityService.isConnected.collectAsState()
+  val isNotifications by AdiNotificationListenerService.isConnected.collectAsState()
+
+  val totalPerms = 6
+  val missingPermItems: List<Pair<String, () -> Unit>> = buildList {
+    val runtimeMissing = buildList {
+      if (!isVoice) add(Manifest.permission.RECORD_AUDIO)
+      if (!isContacts) add(Manifest.permission.READ_CONTACTS)
+    }
+    if (!isVoice) add("Microphone (Voice)" to { multiRuntimeLauncher.launch(runtimeMissing.toTypedArray()) })
+    if (!isContacts) add("Contacts" to { multiRuntimeLauncher.launch(runtimeMissing.toTypedArray()) })
+    if (!isDefaultHome) add("Default Home" to { runCatching { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } })
+    if (!isOverlay) add("Floating Overlay" to {
+      runCatching {
+        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+      }
+    })
+    if (!isAccessibility) add("Accessibility Agent" to { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } })
+    if (!isNotifications) add("Notification Peek" to { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } })
+  }
+  val grantedPermCount = totalPerms - missingPermItems.size
+
   fun updateCfg(transform: (LauncherCustomization) -> LauncherCustomization) {
     val updated = transform(cfg)
     cfg = updated
@@ -224,9 +266,22 @@ private fun AdiSettingsAppScreen(
     onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
   }
 
+  var selectedCategory by remember { mutableStateOf("All") }
+  val categories = listOf(
+    "All",
+    "Recommended",
+    "AI & Voice",
+    "Home & Icons",
+    "Lock Screen",
+    "Battery",
+    "System",
+  )
+
   val q = searchQuery.trim().lowercase()
-  fun matches(vararg keywords: String): Boolean =
-    q.isEmpty() || keywords.any { it.lowercase().contains(q) }
+  fun inCategory(category: String): Boolean =
+    q.isNotEmpty() || selectedCategory == "All" || selectedCategory == category
+  fun matches(category: String, vararg keywords: String): Boolean =
+    if (q.isNotEmpty()) keywords.any { it.lowercase().contains(q) } else inCategory(category)
 
   Surface(
     modifier = Modifier.fillMaxSize(),
@@ -274,13 +329,21 @@ private fun AdiSettingsAppScreen(
 
       Spacer(modifier = Modifier.height(8.dp))
 
-      val quickFilters = listOf("All" to "", "Lock" to "lock", "AI" to "ai", "Home" to "home", "Drawer" to "drawer", "Icons" to "icon", "Battery" to "battery", "Voice" to "voice", "Updates" to "update", "Errors" to "error", "Permissions" to "permission")
       LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(quickFilters) { (label, queryVal) ->
+        items(categories) { cat ->
+          val isSelected = q.isEmpty() && selectedCategory == cat
+          val labelText = if (cat == "Recommended" && missingPermItems.isNotEmpty()) {
+            "Recommended (${missingPermItems.size})"
+          } else {
+            cat
+          }
           FilterChip(
-            selected = searchQuery.equals(queryVal, ignoreCase = true),
-            onClick = { searchQuery = queryVal },
-            label = { Text(label) },
+            selected = isSelected,
+            onClick = {
+              searchQuery = ""
+              selectedCategory = cat
+            },
+            label = { Text(labelText) },
           )
         }
       }
@@ -291,48 +354,153 @@ private fun AdiSettingsAppScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        // Live Status Dashboard Header (only on All view)
-        if (q.isEmpty()) {
+        // RECOMMENDED: Live Status Dashboard + Quick Setup All Left Permissions
+        if (q.isEmpty() && (selectedCategory == "All" || selectedCategory == "Recommended")) {
           item {
+            SettingsCategoryLabel("RECOMMENDED")
+            Spacer(modifier = Modifier.height(6.dp))
             Surface(
               modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(18.dp),
+              shape = RoundedCornerShape(20.dp),
               color = Color(0xFF0E1729),
-              border = BorderStroke(1.dp, Color(0x405EEAD4)),
+              border = BorderStroke(
+                1.dp,
+                Brush.verticalGradient(listOf(Color(0x665EEAD4), Color(0x1E5EEAD4))),
+              ),
             ) {
-              Row(
+              Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                  .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
               ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Text(
-                    text = if (cfg.aiMode == AdiAiMode.MANAGED_PROXY && cfg.isProxyConfigured) "Managed AI • Active" else "Manual Key Mode",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color(0xFF5EEAD4),
-                  )
-                  Text(
-                    text = "v$currentVersionName • ${if (cfg.voiceWakeEnabled) "Voice Wake On" else "Voice Wake Off"} • ${if (cfg.focusModeEnabled) "Focus On" else "Normal"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFD6E0F5),
-                  )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                      text = if (cfg.aiMode == AdiAiMode.MANAGED_PROXY && cfg.isProxyConfigured) "Managed AI • Ready" else "Manual Key Mode",
+                      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                      color = Color(0xFF5EEAD4),
+                    )
+                    Text(
+                      text = "v$currentVersionName • ${if (cfg.voiceWakeEnabled) "Voice Wake On" else "Voice Wake Off"} • ${if (cfg.focusModeEnabled) "Focus On" else "Normal"}",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = Color(0xFFD6E0F5),
+                    )
+                  }
+                  Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0x1FFFFFFF),
+                  ) {
+                    Text(
+                      text = "$batteryPercent%",
+                      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                      color = Color.White,
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                  }
                 }
-                Text(
-                  text = "$batteryPercent%",
-                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                  color = Color.White,
-                )
+
+                HorizontalDivider(color = Color(0x1FFFFFFF))
+
+                if (missingPermItems.isNotEmpty()) {
+                  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      Text(
+                        text = "${missingPermItems.size} permission${if (missingPermItems.size == 1) "" else "s"} left to setup",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                      )
+                      Text(
+                        text = "$grantedPermCount / $totalPerms",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFF5EEAD4),
+                      )
+                    }
+                    LinearProgressIndicator(
+                      progress = { grantedPermCount.toFloat() / totalPerms.toFloat() },
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape),
+                      color = Color(0xFF5EEAD4),
+                      trackColor = Color(0x28FFFFFF),
+                    )
+                    Text(
+                      text = "Remaining: ${missingPermItems.joinToString(", ") { it.first }}",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = Color(0xFFB7C4E0),
+                    )
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                      Button(
+                        onClick = {
+                          missingPermItems.firstOrNull()?.second?.invoke()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Default.Security,
+                          contentDescription = null,
+                          modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Quick Setup Left (${missingPermItems.size})")
+                      }
+                      OutlinedButton(
+                        onClick = {
+                          searchQuery = ""
+                          selectedCategory = "System"
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                      ) {
+                        Text("View All")
+                      }
+                    }
+                  }
+                } else {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Default.CheckCircle,
+                      contentDescription = null,
+                      tint = Color(0xFF34D399),
+                      modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                      text = "All $totalPerms recommended permissions are enabled!",
+                      style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                      color = Color(0xFF34D399),
+                    )
+                  }
+                }
               }
             }
           }
         }
 
         // 1. AI & Backend Proxy (Zero-Key + Manual BYOK)
-        if (matches("ai", "gemini", "proxy", "zero-key", "managed", "api", "key", "byok", "model")) {
+        if (matches("AI & Voice", "ai", "gemini", "proxy", "zero-key", "managed", "api", "key", "byok", "model")) {
           item {
-            SettingsCard("AI Engine & Backend Mode") {
+            SettingsCategoryLabel("AI & VOICE")
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingsCard(
+              title = "AI Engine & Backend Mode",
+              subtitle = "Managed zero-key proxy or your own Gemini key",
+              icon = Icons.Default.AutoAwesome,
+            ) {
               Text(
                 text = "Choose Zero-Key Managed Proxy or your own Gemini API key.",
                 style = MaterialTheme.typography.bodySmall,
@@ -465,9 +633,15 @@ private fun AdiSettingsAppScreen(
         }
 
         // 2. Battery Optimization
-        if (matches("battery", "power", "saver", "oled", "motion", "optimize", "ultra")) {
+        if (matches("Battery", "battery", "power", "saver", "oled", "motion", "optimize", "ultra")) {
           item {
-            SettingsCard("Battery & Ultra-Low Power") {
+            SettingsCategoryLabel("BATTERY & ACCESSIBILITY")
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingsCard(
+              title = "Battery & Ultra-Low Power",
+              subtitle = "OLED mode, auto saver & event-driven engine",
+              icon = Icons.Default.BatteryChargingFull,
+            ) {
               Text(
                 text = "Adi uses event-driven minute clock ticks, passive accessibility listening (500ms timeout), cached notification labels, and zero idle background polling.",
                 style = MaterialTheme.typography.bodySmall,
@@ -506,9 +680,13 @@ private fun AdiSettingsAppScreen(
         }
 
         // 3. Unique Features & Digital Wellbeing
-        if (matches("focus", "wellbeing", "notes", "stats", "math", "unique", "launches", "voice", "wake", "adi")) {
+        if (matches("AI & Voice", "focus", "wellbeing", "notes", "stats", "math", "unique", "launches", "voice", "wake", "adi")) {
           item {
-            SettingsCard("Focus Mode, Voice Wake & Unique Features") {
+            SettingsCard(
+              title = "Focus Mode, Voice Wake & Unique Features",
+              subtitle = "Hands-free 'Adi' wake word & smart modes",
+              icon = Icons.Default.AutoAwesome,
+            ) {
               SettingsToggle(
                 title = "Smart Voice Wake-Up (\"Adi\")",
                 subtitle = "Say \"Adi\" on Home to wake up with a glow effect (auto-pauses in Eco Mode & background)",
@@ -608,9 +786,15 @@ private fun AdiSettingsAppScreen(
         }
 
         // 4. Home Screen & Widgets
-        if (matches("home", "widget", "clock", "dock", "notification", "icon", "shape", "wallpaper", "hidden")) {
+        if (matches("Home & Icons", "home", "widget", "clock", "dock", "notification", "icon", "shape", "wallpaper", "hidden")) {
           item {
-            SettingsCard("Home Screen & Widgets") {
+            SettingsCategoryLabel("HOME, DRAWER & ICONS")
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingsCard(
+              title = "Home Screen & Widgets",
+              subtitle = "Clock, weather, dock, icons & accent theme",
+              icon = Icons.Default.Widgets,
+            ) {
               SettingsToggle(
                 title = "Clock & Date Widget",
                 subtitle = "Show live clock on home",
@@ -905,9 +1089,13 @@ private fun AdiSettingsAppScreen(
         }
 
         // 4b. App Drawer Customization
-        if (matches("drawer", "all apps", "category", "categories", "sort", "columns", "grid", "scrubber", "labels", "search")) {
+        if (matches("Home & Icons", "drawer", "all apps", "category", "categories", "sort", "columns", "grid", "scrubber", "labels", "search")) {
           item {
-            SettingsCard("App Drawer Customization") {
+            SettingsCard(
+              title = "App Drawer Customization",
+              subtitle = "Categories, alphabet scrubber, columns & sorting",
+              icon = Icons.Default.Widgets,
+            ) {
               SettingsToggle(
                 title = "Smart Category Tabs",
                 subtitle = "All, Social, Media, Work, Finance, Games, Tools",
@@ -963,9 +1151,15 @@ private fun AdiSettingsAppScreen(
         }
 
         // 4c. Lock Screen — Depth & 3D Clocks, Wallpaper Effects & Widgets
-        if (matches("lock", "clock", "3d", "depth", "parallax", "analog", "neon", "aod", "wallpaper", "shortcut")) {
+        if (matches("Lock Screen", "lock", "clock", "3d", "depth", "parallax", "analog", "neon", "aod", "wallpaper", "shortcut")) {
           item {
-            SettingsCard("Lock Screen (3D & Depth)") {
+            SettingsCategoryLabel("LOCK SCREEN")
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingsCard(
+              title = "Lock Screen (3D & Depth)",
+              subtitle = "4 clock styles, 3D tilt parallax & AOD effects",
+              icon = Icons.Default.Lock,
+            ) {
               Text(
                 text = "Customize clock styles, real 3D tilt-parallax depth wallpaper effects, widgets & shortcuts.",
                 style = MaterialTheme.typography.bodySmall,
@@ -1040,9 +1234,13 @@ private fun AdiSettingsAppScreen(
         }
 
         // 5. Typography & Accessibility
-        if (matches("font", "text", "size", "scale", "contrast", "accessibility", "haptic", "touch")) {
+        if (matches("Battery", "font", "text", "size", "scale", "contrast", "accessibility", "haptic", "touch")) {
           item {
-            SettingsCard("Typography & Accessibility") {
+            SettingsCard(
+              title = "Typography & Accessibility",
+              subtitle = "Fonts, text scale, contrast & touch targets",
+              icon = Icons.Default.Tune,
+            ) {
               Text("Font Family", style = MaterialTheme.typography.labelLarge, color = Color(0xFF5EEAD4))
               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(AdiFontStyle.entries) { style ->
@@ -1118,9 +1316,13 @@ private fun AdiSettingsAppScreen(
         }
 
         // 6. Gestures
-        if (matches("gesture", "double", "tap", "lock", "swipe", "notification")) {
+        if (matches("Home & Icons", "gesture", "double", "tap", "lock", "swipe", "notification")) {
           item {
-            SettingsCard("Gestures") {
+            SettingsCard(
+              title = "Gestures",
+              subtitle = "Double-tap lock, swipe shade & pinch",
+              icon = Icons.Default.Tune,
+            ) {
               SettingsToggle(
                 title = "Double-Tap to Lock Screen",
                 subtitle = "Double-tap empty home space to lock (Accessibility required)",
@@ -1138,13 +1340,28 @@ private fun AdiSettingsAppScreen(
         }
 
         // 7. Permissions & System Integration
-        if (matches("permission", "default", "launcher", "accessibility", "overlay", "contacts", "voice", "mic")) {
+        if (matches("System", "permission", "default", "launcher", "accessibility", "overlay", "contacts", "voice", "mic")) {
           item {
-            SettingsCard("Permissions & System Access") {
+            SettingsCategoryLabel("SYSTEM, PERMISSIONS & UPDATES")
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingsCard(
+              title = "Permissions & System Access",
+              subtitle = "$grantedPermCount of $totalPerms permissions enabled",
+              icon = Icons.Default.Security,
+            ) {
+              if (missingPermItems.isNotEmpty()) {
+                Button(
+                  onClick = { missingPermItems.firstOrNull()?.second?.invoke() },
+                  modifier = Modifier.fillMaxWidth(),
+                  shape = RoundedCornerShape(12.dp),
+                ) {
+                  Text("Quick Setup Next Missing Permission (${missingPermItems.size} left)")
+                }
+              }
               SettingsPermRow("Default Home Launcher", isDefaultHome) {
                 runCatching { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
               }
-              SettingsPermRow("Accessibility Agent", AdiAccessibilityService.isConnected.value) {
+              SettingsPermRow("Accessibility Agent", isAccessibility) {
                 runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
               }
               SettingsPermRow("Floating Overlay", isOverlay) {
@@ -1154,7 +1371,7 @@ private fun AdiSettingsAppScreen(
                   )
                 }
               }
-              SettingsPermRow("Notification Peek Access", AdiNotificationListenerService.isConnected.value) {
+              SettingsPermRow("Notification Peek Access", isNotifications) {
                 runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
               }
               SettingsPermRow("Contacts Access", isContacts) {
@@ -1168,9 +1385,13 @@ private fun AdiSettingsAppScreen(
         }
 
         // 8. AI Error Guard & Developer Reports
-        if (matches("error", "crash", "bug", "fix", "report", "diagnostic", "developer", "log")) {
+        if (matches("System", "error", "crash", "bug", "fix", "report", "diagnostic", "developer", "log")) {
           item {
-            SettingsCard("AI Error Guard & Developer Reports") {
+            SettingsCard(
+              title = "AI Error Guard & Developer Reports",
+              subtitle = "Self-healing diagnostics with redacted logs",
+              icon = Icons.Default.Security,
+            ) {
               Text(
                 text = "Adi automatically catches crashes & failures, applies safe self-healing, asks AI for a plain-English diagnosis, and sends redacted error reports (never API keys) to the developer.",
                 style = MaterialTheme.typography.bodySmall,
@@ -1263,9 +1484,13 @@ private fun AdiSettingsAppScreen(
         }
 
         // 8b. In-App Auto-Updater (GitHub-backed)
-        if (matches("update", "version", "upgrade", "download", "latest", "release")) {
+        if (matches("System", "update", "version", "upgrade", "download", "latest", "release")) {
           item {
-            SettingsCard("App Updates") {
+            SettingsCard(
+              title = "App Updates",
+              subtitle = "Installed v$currentVersionName (build $currentVersionCode)",
+              icon = Icons.Default.AutoAwesome,
+            ) {
               Text(
                 text = "Installed: v$currentVersionName (build $currentVersionCode)",
                 style = MaterialTheme.typography.bodyMedium,
@@ -1404,9 +1629,13 @@ private fun AdiSettingsAppScreen(
         }
 
         // 9. Maintenance & About
-        if (matches("reset", "onboarding", "guide", "clear", "recent", "about", "privacy")) {
+        if (matches("System", "reset", "onboarding", "guide", "clear", "recent", "about", "privacy")) {
           item {
-            SettingsCard("Data & Onboarding") {
+            SettingsCard(
+              title = "Data & Onboarding",
+              subtitle = "Backup, restore & setup walkthrough",
+              icon = Icons.Default.Tune,
+            ) {
               Text(
                 text = "Credentials are encrypted with AndroidKeyStore AES-256-GCM. Local intents, notes, and calculator never leave your device.",
                 style = MaterialTheme.typography.bodySmall,
@@ -1539,15 +1768,33 @@ private fun AdiSettingsAppScreen(
 }
 
 @Composable
+private fun SettingsCategoryLabel(label: String) {
+  Text(
+    text = label,
+    style = MaterialTheme.typography.labelSmall.copy(
+      fontWeight = FontWeight.Bold,
+      letterSpacing = 1.4.sp,
+    ),
+    color = Color(0xFF7B8AA8),
+    modifier = Modifier.padding(start = 6.dp, top = 4.dp),
+  )
+}
+
+@Composable
 private fun SettingsCard(
   title: String,
+  subtitle: String? = null,
+  icon: ImageVector? = null,
   content: @Composable () -> Unit,
 ) {
   Card(
     modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(18.dp),
-    colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1526)),
-    border = BorderStroke(1.dp, Color(0x28FFFFFF)),
+    shape = RoundedCornerShape(20.dp),
+    colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1426)),
+    border = BorderStroke(
+      1.dp,
+      Brush.verticalGradient(listOf(Color(0x36FFFFFF), Color(0x10FFFFFF))),
+    ),
   ) {
     Column(
       modifier = Modifier
@@ -1555,11 +1802,40 @@ private fun SettingsCard(
         .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = Color(0xFF5EEAD4),
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        if (icon != null) {
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = Color(0x225EEAD4),
+          ) {
+            Icon(
+              imageVector = icon,
+              contentDescription = null,
+              tint = Color(0xFF5EEAD4),
+              modifier = Modifier
+                .padding(7.dp)
+                .size(18.dp),
+            )
+          }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+          )
+          if (!subtitle.isNullOrBlank()) {
+            Text(
+              text = subtitle,
+              style = MaterialTheme.typography.labelSmall,
+              color = Color(0xFF93A4C3),
+            )
+          }
+        }
+      }
       HorizontalDivider(color = Color(0x1FFFFFFF))
       content()
     }

@@ -1,6 +1,6 @@
 {
-  "versionCode": 25,
-  "versionName": "3.6.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.6.0.apk",
-  "changelog": "Redesigned app long-press window (frosted glass AppContextMenuDialog with icon header, category badge, 4-up quick tiles, Play Store & Share actions), dark frosted Rename dialog, Lock Screen BackHandler protection, and double-tap lock fallback to Adi Lock Screen."
+  "versionCode": 26,
+  "versionName": "3.7.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.7.0.apk",
+  "changelog": "Redesigned Adi Settings with 7 structured categories (All, Recommended, AI & Voice, Home & Icons, Lock Screen, Battery, System), icon-headed gradient cards, live progress bar, and 1-tap 'Quick Setup Left' permissions button."
 }
