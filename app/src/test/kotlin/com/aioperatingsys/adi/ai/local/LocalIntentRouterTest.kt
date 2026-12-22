@@ -168,5 +168,11 @@ class LocalIntentRouterTest {
     assertEquals("37.7778 °C", router.evaluateUnitConversion("100 f to c"))
     assertEquals("11.0231 lb", router.evaluateUnitConversion("5 kg to lb"))
     assertEquals("120 min", router.evaluateUnitConversion("2 hours to min"))
+
+    // Lock screen & instant theme commands
+    assertTrue(router.route("lock screen", sampleApps) is LocalRouteResult.OpenAdiLockScreen)
+    val sunset = router.route("theme sunset", sampleApps)
+    assertTrue(sunset is LocalRouteResult.SetAccentTheme)
+    assertEquals("SUNSET", (sunset as LocalRouteResult.SetAccentTheme).themeName)
   }
 }

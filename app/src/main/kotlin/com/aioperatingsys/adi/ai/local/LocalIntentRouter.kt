@@ -18,6 +18,8 @@ sealed interface LocalRouteResult {
   data class ToggleFocusMode(val enabled: Boolean) : LocalRouteResult
   data class ToggleBatterySaver(val enabled: Boolean) : LocalRouteResult
   data class RunRoutine(val name: String) : LocalRouteResult
+  data class SetAccentTheme(val themeName: String) : LocalRouteResult
+  data object OpenAdiLockScreen : LocalRouteResult
   data object OpenAdiSettings : LocalRouteResult
   data class EscalateToCloud(val prompt: String) : LocalRouteResult
 }
@@ -103,6 +105,18 @@ class LocalIntentRouter {
         return LocalRouteResult.RunRoutine("work_mode")
       "normal mode", "morning", "good morning" ->
         return LocalRouteResult.RunRoutine("normal_mode")
+      "lock screen", "adi lock", "always on", "aod" ->
+        return LocalRouteResult.OpenAdiLockScreen
+      "theme aurora", "aurora theme" ->
+        return LocalRouteResult.SetAccentTheme("AURORA")
+      "theme emerald", "emerald theme" ->
+        return LocalRouteResult.SetAccentTheme("EMERALD")
+      "theme sunset", "sunset theme" ->
+        return LocalRouteResult.SetAccentTheme("SUNSET")
+      "theme ocean", "ocean theme" ->
+        return LocalRouteResult.SetAccentTheme("OCEAN")
+      "theme mono", "mono theme" ->
+        return LocalRouteResult.SetAccentTheme("MONO")
       "adi settings", "launcher settings", "open adi settings" ->
         return LocalRouteResult.OpenAdiSettings
     }

@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "3.2.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.2.0.apk",
-  "changelog": "Live Wallpaper Effect Switcher on Lock Screen! Long-press anywhere or tap the Palette button to cycle 3D Tilt Parallax, Aurora Glow, Glass Vignette & OLED Black."
+  "versionCode": 21,
+  "versionName": "3.3.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.3.0.apk",
+  "changelog": "Instant voice/text commands for Lock Screen ('lock screen' / 'aod') and live Accent Theme switching ('theme aurora', 'theme sunset', 'theme emerald', 'theme ocean', 'theme mono')!"
 }

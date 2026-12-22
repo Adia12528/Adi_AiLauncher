@@ -127,6 +127,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   private val _todayLaunchCount = MutableStateFlow(loadTodayLaunchCount())
   private val _openSettingsEvent = MutableStateFlow(false)
   val openSettingsEvent: StateFlow<Boolean> = _openSettingsEvent
+  private val _openLockScreenEvent = MutableStateFlow(false)
+  val openLockScreenEvent: StateFlow<Boolean> = _openLockScreenEvent
 
   private val geminiKeyFlow = combine(_geminiKeyDraft, _detectedClipboardKey, _proxyTokenDraft) { draft, detected, token ->
     Triple(draft, detected, token)
@@ -301,6 +303,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
   fun consumeOpenSettingsEvent() {
     _openSettingsEvent.value = false
+  }
+
+  fun consumeOpenLockScreenEvent() {
+    _openLockScreenEvent.value = false
   }
 
   fun onProxyTokenDraftChange(value: String) {
@@ -566,6 +572,19 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
           }
         }
         _prompt.value = ""
+      }
+      is LocalRouteResult.SetAccentTheme -> {
+        val theme = com.aioperatingsys.adi.data.prefs.AdiAccentTheme.entries
+          .firstOrNull { it.name == result.themeName } ?: com.aioperatingsys.adi.data.prefs.AdiAccentTheme.AURORA
+        updateCustomization { it.copy(accentTheme = theme) }
+        val msg = "Theme switched to ${theme.label}"
+        _statusMessage.value = msg
+        maybeSpeak(msg)
+        _prompt.value = ""
+      }
+      LocalRouteResult.OpenAdiLockScreen -> {
+        _prompt.value = ""
+        _openLockScreenEvent.value = true
       }
       LocalRouteResult.OpenAdiSettings -> {
         _prompt.value = ""

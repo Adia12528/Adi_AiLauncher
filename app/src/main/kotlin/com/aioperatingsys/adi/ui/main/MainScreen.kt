@@ -197,6 +197,7 @@ fun MainScreen(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val openSettingsEvent by viewModel.openSettingsEvent.collectAsStateWithLifecycle()
+  val openLockScreenEvent by viewModel.openLockScreenEvent.collectAsStateWithLifecycle()
   val cfg = uiState.customization
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -207,6 +208,13 @@ fun MainScreen(
     if (openSettingsEvent) {
       viewModel.consumeOpenSettingsEvent()
       context.startActivity(Intent(context, AdiSettingsActivity::class.java))
+    }
+  }
+
+  LaunchedEffect(openLockScreenEvent) {
+    if (openLockScreenEvent) {
+      viewModel.consumeOpenLockScreenEvent()
+      context.startActivity(Intent(context, AdiLockScreenActivity::class.java))
     }
   }
 
