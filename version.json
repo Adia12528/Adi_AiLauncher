@@ -1,6 +1,6 @@
 {
-  "versionCode": 27,
-  "versionName": "3.8.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.8.0.apk",
-  "changelog": "Visual interactive UI/UX overhaul for Adi Settings: live mini-phone preview reacting instantly to theme/clock/eco changes, animated Battery & Setup circular gauge rings, dual-color gradient accent swatches, 2x2 bouncy quick-toggle tiles, icon-led category chips, and a sleek 1-line Quick Setup bar."
+  "versionCode": 28,
+  "versionName": "3.9.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.9.0.apk",
+  "changelog": "Added cute theme-matched aesthetic ambient animations (Aurora twinkling sparkles, Emerald glowing fireflies, Sunset warm bokeh petals, Ocean translucent bubbles, Mono serene snow) inside Adi Settings Live Preview and the 3D Lock Screen, respecting Reduce Motion, Animation Speed & Eco OLED."
 }

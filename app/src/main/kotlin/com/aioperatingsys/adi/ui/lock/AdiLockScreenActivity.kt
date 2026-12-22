@@ -102,6 +102,7 @@ import com.aioperatingsys.adi.data.prefs.AdiLockClockStyle
 import com.aioperatingsys.adi.data.prefs.AdiLockWallpaperEffect
 import com.aioperatingsys.adi.data.prefs.LauncherPrefsStore
 import com.aioperatingsys.adi.data.weather.AdiWeatherRepository
+import com.aioperatingsys.adi.ui.theme.AdiThemeAmbientParticles
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -456,6 +457,15 @@ private fun AdiLockScreenContent(
           center = haloCenter,
         )
       }
+    }
+
+    if (!isOled) {
+      AdiThemeAmbientParticles(
+        theme = cfg.accentTheme,
+        animSpeed = cfg.animationSpeed,
+        enabled = !cfg.reduceMotion && !cfg.ultraLowPowerMode,
+        particleCount = 16,
+      )
     }
 
     Column(

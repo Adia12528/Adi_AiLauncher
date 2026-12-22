@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.aioperatingsys.adi.data.prefs.AdiAccentTheme
 import com.aioperatingsys.adi.data.prefs.AdiLockClockStyle
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
+import com.aioperatingsys.adi.ui.theme.AdiThemeAmbientParticles
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -135,6 +136,12 @@ fun AdiLivePreviewHero(
                   center = Offset(size.width * 0.8f, size.height * 0.72f),
                 )
               }
+              AdiThemeAmbientParticles(
+                theme = cfg.accentTheme,
+                animSpeed = cfg.animationSpeed,
+                enabled = !cfg.reduceMotion && !cfg.ultraLowPowerMode,
+                particleCount = 8,
+              )
             }
             Column(
               modifier = Modifier
