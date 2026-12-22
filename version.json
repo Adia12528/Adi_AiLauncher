@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "2.4.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.4.0.apk",
-  "changelog": "Interactive Quick Mode Trio on Page 2 (Your Space): 1-tap glowing tiles for Focus Mode, Eco OLED, and Voice Wake ('Adi')!"
+  "versionCode": 16,
+  "versionName": "2.4.1",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v2.4.1.apk",
+  "changelog": "Fixed accidental App Drawer opens while scrolling on Page 2 (Your Space). Swipe-up drawer & swipe-down notifications now only trigger from Page 1 (Focus Home)."
 }

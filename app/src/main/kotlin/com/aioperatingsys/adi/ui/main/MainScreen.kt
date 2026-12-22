@@ -459,6 +459,9 @@ fun MainScreen(
           },
         )
       } else {
+        val pageCount = if (cfg.multiPageHome && cfg.showHomeFolders) 2 else 1
+        val pagerState = rememberPagerState(pageCount = { pageCount })
+
         Box(
           modifier = modifier
             .fillMaxSize()
@@ -493,7 +496,7 @@ fun MainScreen(
                 },
               )
             }
-            .pointerInput(cfg.swipeDownNotifications) {
+            .pointerInput(cfg.swipeDownNotifications, pagerState.currentPage) {
               awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var totalDy = 0f
@@ -505,11 +508,11 @@ fun MainScreen(
                   totalDy += change.position.y - change.previousPosition.y
                   totalDx += change.position.x - change.previousPosition.x
                   if (kotlin.math.abs(totalDy) > 120f && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.4f) {
-                    if (totalDy < -120f) {
+                    if (totalDy < -120f && pagerState.currentPage == 0) {
                       triggerHaptic()
                       showDrawer = true
                       break
-                    } else if (totalDy > 140f && cfg.swipeDownNotifications) {
+                    } else if (totalDy > 140f && cfg.swipeDownNotifications && pagerState.currentPage == 0) {
                       viewModel.openNotificationsWithGesture()
                       break
                     }
@@ -528,9 +531,6 @@ fun MainScreen(
             secondaryColor = themeTertiary,
             tertiaryColor = themePrimary,
           )
-
-          val pageCount = if (cfg.multiPageHome && cfg.showHomeFolders) 2 else 1
-          val pagerState = rememberPagerState(pageCount = { pageCount })
 
           Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
