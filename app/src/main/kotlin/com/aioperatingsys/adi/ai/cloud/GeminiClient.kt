@@ -15,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Direct BYOK REST client for Gemini 2.5 Flash structured action planning
@@ -30,9 +31,13 @@ class GeminiClient {
     screenshotBitmap: Bitmap? = null,
     modelId: String = "gemini-3.5-flash-lite",
   ): Result<AgentPlan> = withContext(Dispatchers.IO) {
+    val canCache = currentScreenUiTree.isNullOrBlank() && screenshotBitmap == null
+    val cacheKey = if (canCache) "byok|$modelId|${userPrompt.trim().lowercase()}" else null
+    if (cacheKey != null) {
+      getCachedPlan(cacheKey)?.let { return@withContext Result.success(it) }
+    }
     runCatching {
-      val appListPreview = installedApps
-        .take(80)
+      val appListPreview = selectRelevantApps(userPrompt, installedApps, maxCount = 24)
         .joinToString(", ") { "${it.label} (${it.packageName})" }
 
       val screenDimensions = screenshotBitmap?.let {
@@ -163,7 +168,9 @@ class GeminiClient {
         .removeSuffix("```")
         .trim()
 
-      parsePlan(text)
+      val plan = parsePlan(text)
+      if (cacheKey != null) putCachedPlan(cacheKey, plan)
+      plan
     }
   }
 
@@ -182,6 +189,11 @@ class GeminiClient {
     modelId: String = "gemini-3.5-flash-lite",
     proxyAuthToken: String = "",
   ): Result<AgentPlan> = withContext(Dispatchers.IO) {
+    val canCache = currentScreenUiTree.isNullOrBlank() && screenshotBitmap == null
+    val cacheKey = if (canCache) "proxy|$modelId|${userPrompt.trim().lowercase()}" else null
+    if (cacheKey != null) {
+      getCachedPlan(cacheKey)?.let { return@withContext Result.success(it) }
+    }
     runCatching {
       val trimmedUrl = proxyUrl.trim()
       require(trimmedUrl.startsWith("https://") || trimmedUrl.startsWith("http://")) {
@@ -189,7 +201,7 @@ class GeminiClient {
       }
 
       val appsArray = JSONArray().apply {
-        installedApps.take(80).forEach { app ->
+        selectRelevantApps(userPrompt, installedApps, maxCount = 24).forEach { app ->
           put(JSONObject().put("label", app.label).put("packageName", app.packageName))
         }
       }
@@ -250,7 +262,9 @@ class GeminiClient {
           .removeSuffix("```")
           .trim()
       }
-      parsePlan(planJson)
+      val plan = parsePlan(planJson)
+      if (cacheKey != null) putCachedPlan(cacheKey, plan)
+      plan
     }
   }
 
@@ -302,5 +316,52 @@ class GeminiClient {
 
   companion object {
     private val SENSITIVE_ACTIONS = setOf("SEND_WHATSAPP", "DIAL_NUMBER")
+    private const val CACHE_TTL_MS = 10 * 60 * 1000L
+    private const val MAX_CACHE_ENTRIES = 40
+    private val planCache = ConcurrentHashMap<String, Pair<Long, AgentPlan>>()
+
+    private fun getCachedPlan(key: String): AgentPlan? {
+      val entry = planCache[key] ?: return null
+      return if (System.currentTimeMillis() - entry.first <= CACHE_TTL_MS) {
+        entry.second
+      } else {
+        planCache.remove(key)
+        null
+      }
+    }
+
+    private fun putCachedPlan(key: String, plan: AgentPlan) {
+      if (planCache.size >= MAX_CACHE_ENTRIES) {
+        val oldestKey = planCache.entries.minByOrNull { it.value.first }?.key
+        if (oldestKey != null) planCache.remove(oldestKey)
+      }
+      planCache[key] = System.currentTimeMillis() to plan
+    }
+
+    internal fun selectRelevantApps(
+      prompt: String,
+      installedApps: List<AppInfo>,
+      maxCount: Int = 24,
+    ): List<AppInfo> {
+      if (installedApps.size <= maxCount) return installedApps
+      val tokens = prompt.lowercase()
+        .split(Regex("[^a-z0-9]+"))
+        .filter { it.length >= 2 }
+        .toSet()
+      if (tokens.isEmpty()) return installedApps.take(maxCount)
+      return installedApps
+        .sortedByDescending { app ->
+          val label = app.label.lowercase()
+          val pkg = app.packageName.lowercase()
+          var score = 0
+          for (tok in tokens) {
+            if (label == tok) score += 10
+            else if (label.contains(tok)) score += 6
+            else if (pkg.contains(tok)) score += 3
+          }
+          score
+        }
+        .take(maxCount)
+    }
   }
 }

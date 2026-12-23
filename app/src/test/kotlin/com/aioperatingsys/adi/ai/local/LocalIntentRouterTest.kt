@@ -175,4 +175,46 @@ class LocalIntentRouterTest {
     assertTrue(sunset is LocalRouteResult.SetAccentTheme)
     assertEquals("SUNSET", (sunset as LocalRouteResult.SetAccentTheme).themeName)
   }
+
+  @Test
+  fun route_compoundOfflineCommandsRunWithoutCloud() {
+    val result = router.route("focus mode and open youtube", sampleApps)
+    assertTrue(result is LocalRouteResult.Compound)
+    val steps = (result as LocalRouteResult.Compound).steps
+    assertEquals(2, steps.size)
+    assertTrue(steps[0] is LocalRouteResult.ToggleFocusMode)
+    assertTrue(steps[1] is LocalRouteResult.LaunchApp)
+    assertEquals("com.google.android.youtube", (steps[1] as LocalRouteResult.LaunchApp).app.packageName)
+
+    val chain = router.route("flashlight on then eco mode", sampleApps)
+    assertTrue(chain is LocalRouteResult.Compound)
+    assertEquals(2, (chain as LocalRouteResult.Compound).steps.size)
+  }
+
+  @Test
+  fun route_fuzzyTypoMatchingAndHardwareToggles() {
+    val typo = router.route("open youtbe", sampleApps)
+    assertTrue(typo is LocalRouteResult.LaunchApp)
+    assertEquals("com.google.android.youtube", (typo as LocalRouteResult.LaunchApp).app.packageName)
+
+    val typo2 = router.route("open whatsap", sampleApps)
+    assertTrue(typo2 is LocalRouteResult.LaunchApp)
+    assertEquals("com.whatsapp", (typo2 as LocalRouteResult.LaunchApp).app.packageName)
+
+    val torchOn = router.route("flashlight on", sampleApps)
+    assertTrue(torchOn is LocalRouteResult.ToggleFlashlight)
+    assertTrue((torchOn as LocalRouteResult.ToggleFlashlight).enabled)
+
+    val torchOff = router.route("torch off", sampleApps)
+    assertTrue(torchOff is LocalRouteResult.ToggleFlashlight)
+    assertEquals(false, (torchOff as LocalRouteResult.ToggleFlashlight).enabled)
+
+    val volUp = router.route("volume up", sampleApps)
+    assertTrue(volUp is LocalRouteResult.AdjustVolume)
+    assertEquals("up", (volUp as LocalRouteResult.AdjustVolume).action)
+
+    val mute = router.route("mute", sampleApps)
+    assertTrue(mute is LocalRouteResult.AdjustVolume)
+    assertEquals("mute", (mute as LocalRouteResult.AdjustVolume).action)
+  }
 }

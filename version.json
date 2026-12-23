@@ -1,6 +1,6 @@
 {
-  "versionCode": 28,
-  "versionName": "3.9.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v3.9.0.apk",
-  "changelog": "Added cute theme-matched aesthetic ambient animations (Aurora twinkling sparkles, Emerald glowing fireflies, Sunset warm bokeh petals, Ocean translucent bubbles, Mono serene snow) inside Adi Settings Live Preview and the 3D Lock Screen, respecting Reduce Motion, Animation Speed & Eco OLED."
+  "versionCode": 29,
+  "versionName": "4.0.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.0.0.apk",
+  "changelog": "Major AI Engine v4.0 upgrade: Offline compound command chaining ('focus mode and open youtube'), fuzzy typo matching ('youtbe', 'whatsap'), instant Flashlight & Volume voice/text toggles, 10-minute TTL Gemini plan cache, and smart relevant app-list shrinking (~70% smaller prompts)."
 }

@@ -580,6 +580,29 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         maybeSpeak(msg)
         _prompt.value = ""
       }
+      is LocalRouteResult.ToggleFlashlight -> {
+        val ok = toggleDeviceFlashlight(result.enabled)
+        val msg = when {
+          ok && result.enabled -> "Flashlight turned on"
+          ok -> "Flashlight turned off"
+          else -> "Flashlight unavailable on this device"
+        }
+        _statusMessage.value = msg
+        maybeSpeak(msg)
+        _prompt.value = ""
+      }
+      is LocalRouteResult.AdjustVolume -> {
+        val msg = adjustDeviceVolume(result.action)
+        _statusMessage.value = msg
+        _prompt.value = ""
+      }
+      is LocalRouteResult.Compound -> {
+        val summaries = result.steps.map { step -> executeCompoundSubStep(step) }
+        val msg = "Done: ${summaries.joinToString(" → ")}"
+        _statusMessage.value = msg
+        maybeSpeak(msg)
+        _prompt.value = ""
+      }
       LocalRouteResult.OpenAdiLockScreen -> {
         _prompt.value = ""
         _openLockScreenEvent.value = true
@@ -758,6 +781,139 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   private fun todayKey(): String = "${KEY_LAUNCH_COUNT_PREFIX}_${LocalDate.now()}"
+
+  private fun toggleDeviceFlashlight(enabled: Boolean): Boolean {
+    return runCatching {
+      val camMgr = getApplication<Application>().getSystemService(Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
+        ?: return false
+      val camId = camMgr.cameraIdList.firstOrNull { id ->
+        val chars = camMgr.getCameraCharacteristics(id)
+        chars.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+          chars.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
+          android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+      } ?: return false
+      camMgr.setTorchMode(camId, enabled)
+      true
+    }.getOrDefault(false)
+  }
+
+  private fun adjustDeviceVolume(action: String): String {
+    return runCatching {
+      val audio = getApplication<Application>().getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+        ?: return "Audio controls unavailable"
+      when (action) {
+        "up" -> {
+          audio.adjustStreamVolume(
+            android.media.AudioManager.STREAM_MUSIC,
+            android.media.AudioManager.ADJUST_RAISE,
+            android.media.AudioManager.FLAG_SHOW_UI,
+          )
+          "Volume raised"
+        }
+        "down" -> {
+          audio.adjustStreamVolume(
+            android.media.AudioManager.STREAM_MUSIC,
+            android.media.AudioManager.ADJUST_LOWER,
+            android.media.AudioManager.FLAG_SHOW_UI,
+          )
+          "Volume lowered"
+        }
+        "mute" -> {
+          audio.adjustStreamVolume(
+            android.media.AudioManager.STREAM_MUSIC,
+            android.media.AudioManager.ADJUST_MUTE,
+            android.media.AudioManager.FLAG_SHOW_UI,
+          )
+          "Media muted"
+        }
+        "max" -> {
+          val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+          audio.setStreamVolume(
+            android.media.AudioManager.STREAM_MUSIC,
+            max,
+            android.media.AudioManager.FLAG_SHOW_UI,
+          )
+          "Volume set to max"
+        }
+        else -> "Volume updated"
+      }
+    }.getOrDefault("Could not adjust volume")
+  }
+
+  private fun executeCompoundSubStep(step: LocalRouteResult): String = when (step) {
+    is LocalRouteResult.LaunchApp -> {
+      launchApp(step.app)
+      "Opened ${step.app.label}"
+    }
+    is LocalRouteResult.SystemIntent -> {
+      intentExecutor.launchIntent(Intent(step.action).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+      "Opened ${step.title}"
+    }
+    is LocalRouteResult.SetAlarm -> {
+      intentExecutor.setAlarm(step.hour, step.minute)
+      "Alarm ${step.hour}:${step.minute.toString().padStart(2, '0')}"
+    }
+    is LocalRouteResult.SearchYouTube -> {
+      intentExecutor.searchYouTube(step.query)
+      "YouTube '${step.query}'"
+    }
+    is LocalRouteResult.NavigateMaps -> {
+      intentExecutor.navigateMaps(step.destination)
+      "Maps to ${step.destination}"
+    }
+    is LocalRouteResult.WebSearch -> {
+      intentExecutor.searchWeb(step.query)
+      "Searched '${step.query}'"
+    }
+    is LocalRouteResult.DialContact -> {
+      intentExecutor.dialNumber(step.contact.phoneNumber)
+      "Called ${step.contact.name}"
+    }
+    is LocalRouteResult.SaveNote -> {
+      addQuickNote(step.text)
+      "Saved note"
+    }
+    is LocalRouteResult.QuickCalc -> "${step.expression} = ${step.result}"
+    is LocalRouteResult.ToggleFocusMode -> {
+      updateCustomization { it.copy(focusModeEnabled = step.enabled) }
+      if (step.enabled) "Focus On" else "Focus Off"
+    }
+    is LocalRouteResult.ToggleBatterySaver -> {
+      updateCustomization { it.copy(ultraLowPowerMode = step.enabled) }
+      if (step.enabled) "Eco On" else "Eco Off"
+    }
+    is LocalRouteResult.ToggleFlashlight -> {
+      if (toggleDeviceFlashlight(step.enabled)) {
+        if (step.enabled) "Flashlight On" else "Flashlight Off"
+      } else {
+        "Flashlight unavailable"
+      }
+    }
+    is LocalRouteResult.AdjustVolume -> adjustDeviceVolume(step.action)
+    is LocalRouteResult.SetAccentTheme -> {
+      val theme = com.aioperatingsys.adi.data.prefs.AdiAccentTheme.entries
+        .firstOrNull { it.name == step.themeName } ?: com.aioperatingsys.adi.data.prefs.AdiAccentTheme.AURORA
+      updateCustomization { it.copy(accentTheme = theme) }
+      "Theme ${theme.label}"
+    }
+    is LocalRouteResult.RunRoutine -> {
+      when (step.name) {
+        "good_night" -> updateCustomization { it.copy(focusModeEnabled = true, ultraLowPowerMode = true) }
+        "work_mode" -> updateCustomization { it.copy(focusModeEnabled = true) }
+        else -> updateCustomization { it.copy(focusModeEnabled = false, ultraLowPowerMode = false) }
+      }
+      step.name.replace("_", " ")
+    }
+    LocalRouteResult.OpenAdiLockScreen -> {
+      _openLockScreenEvent.value = true
+      "Lock Screen"
+    }
+    LocalRouteResult.OpenAdiSettings -> {
+      _openSettingsEvent.value = true
+      "Adi Settings"
+    }
+    else -> "Done"
+  }
 
   private fun loadTodayLaunchCount(): Int = prefs.getInt(todayKey(), 0)
 

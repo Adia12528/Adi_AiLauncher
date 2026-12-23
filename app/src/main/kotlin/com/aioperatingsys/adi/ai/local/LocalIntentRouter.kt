@@ -19,6 +19,9 @@ sealed interface LocalRouteResult {
   data class ToggleBatterySaver(val enabled: Boolean) : LocalRouteResult
   data class RunRoutine(val name: String) : LocalRouteResult
   data class SetAccentTheme(val themeName: String) : LocalRouteResult
+  data class ToggleFlashlight(val enabled: Boolean) : LocalRouteResult
+  data class AdjustVolume(val action: String) : LocalRouteResult
+  data class Compound(val steps: List<LocalRouteResult>) : LocalRouteResult
   data object OpenAdiLockScreen : LocalRouteResult
   data object OpenAdiSettings : LocalRouteResult
   data class EscalateToCloud(val prompt: String) : LocalRouteResult
@@ -125,10 +128,67 @@ class LocalIntentRouter {
     evaluateQuickMath(trimmed)?.let { return LocalRouteResult.QuickCalc(trimmed, it) }
     evaluateUnitConversion(trimmed)?.let { return LocalRouteResult.QuickCalc(trimmed, it) }
 
-    // Multi-step indicators always escalate to Gemini planner
-    val multiStepMarkers = listOf(" and ", " then ", ",", " after ", " summarize ", " message ", " send ")
-    if (multiStepMarkers.any { normalized.contains(it) }) {
-      return LocalRouteResult.EscalateToCloud(prompt)
+    // Instant hardware flashlight & volume toggles
+    matchFlashlight(normalized)?.let { return it }
+    matchVolume(normalized)?.let { return it }
+
+    // Try compound/chained offline commands FIRST ("focus mode and open youtube", "flashlight on then eco mode")
+    if (!isCloudOnlyQuestion(normalized)) {
+      val parts = splitCompound(trimmed)
+      if (parts.size in 2..4) {
+        val routedSteps = parts.map { routeSingle(it, apps, contacts) }
+        if (routedSteps.all { it !is LocalRouteResult.EscalateToCloud && it !is LocalRouteResult.Compound }) {
+          return LocalRouteResult.Compound(routedSteps)
+        }
+      }
+    }
+
+    return routeSingle(trimmed, apps, contacts)
+  }
+
+  private fun routeSingle(
+    trimmed: String,
+    apps: List<AppInfo>,
+    contacts: List<ContactInfo>,
+  ): LocalRouteResult {
+    val normalized = trimmed.lowercase()
+    if (normalized.isEmpty()) return LocalRouteResult.EscalateToCloud(trimmed)
+
+    // Repeat single-step keyword matches for compound steps
+    when (normalized) {
+      "focus", "focus mode", "start focus", "start focus mode", "enable focus mode", "turn on focus" ->
+        return LocalRouteResult.ToggleFocusMode(true)
+      "stop focus", "stop focus mode", "disable focus mode", "end focus", "turn off focus" ->
+        return LocalRouteResult.ToggleFocusMode(false)
+      "eco", "eco mode", "battery saver", "power saver", "low power", "ultra low power", "enable battery saver" ->
+        return LocalRouteResult.ToggleBatterySaver(true)
+      "disable battery saver", "normal power", "stop battery saver", "eco off" ->
+        return LocalRouteResult.ToggleBatterySaver(false)
+      "good night", "sleep mode", "bedtime" ->
+        return LocalRouteResult.RunRoutine("good_night")
+      "work mode", "study mode", "deep work" ->
+        return LocalRouteResult.RunRoutine("work_mode")
+      "normal mode", "morning", "good morning" ->
+        return LocalRouteResult.RunRoutine("normal_mode")
+      "lock screen", "adi lock", "always on", "aod", "lock" ->
+        return LocalRouteResult.OpenAdiLockScreen
+      "adi settings", "launcher settings", "open adi settings" ->
+        return LocalRouteResult.OpenAdiSettings
+      "theme aurora", "aurora theme" -> return LocalRouteResult.SetAccentTheme("AURORA")
+      "theme emerald", "emerald theme" -> return LocalRouteResult.SetAccentTheme("EMERALD")
+      "theme sunset", "sunset theme" -> return LocalRouteResult.SetAccentTheme("SUNSET")
+      "theme ocean", "ocean theme" -> return LocalRouteResult.SetAccentTheme("OCEAN")
+      "theme mono", "mono theme" -> return LocalRouteResult.SetAccentTheme("MONO")
+    }
+
+    evaluateQuickMath(trimmed)?.let { return LocalRouteResult.QuickCalc(trimmed, it) }
+    evaluateUnitConversion(trimmed)?.let { return LocalRouteResult.QuickCalc(trimmed, it) }
+    matchFlashlight(normalized)?.let { return it }
+    matchVolume(normalized)?.let { return it }
+
+    // Multi-step / cloud-only indicators escalate to Gemini planner
+    if (isCloudOnlyQuestion(normalized) || normalized.contains(" and ") || normalized.contains(" then ") || normalized.contains(",")) {
+      return LocalRouteResult.EscalateToCloud(trimmed)
     }
 
     // Quick system settings / direct intents
@@ -173,7 +233,7 @@ class LocalIntentRouter {
       if (match != null) return LocalRouteResult.DialContact(match)
     }
 
-    // Direct "open <app>" or exact/strong single-app name match
+    // Direct "open <app>" or exact/strong/fuzzy single-app name match
     val appQuery = normalized
       .removePrefix("open ")
       .removePrefix("launch ")
@@ -188,7 +248,37 @@ class LocalIntentRouter {
       if (best != null) return LocalRouteResult.LaunchApp(best)
     }
 
-    return LocalRouteResult.EscalateToCloud(prompt)
+    return LocalRouteResult.EscalateToCloud(trimmed)
+  }
+
+  private fun isCloudOnlyQuestion(normalized: String): Boolean {
+    val markers = listOf(" summarize ", " message ", " send ", " after ", " explain ", " why ", " how ", " write ", " tell me ")
+    return markers.any { normalized.contains(it) } || normalized.startsWith("summarize ") || normalized.startsWith("message ") || normalized.startsWith("send ")
+  }
+
+  private fun splitCompound(input: String): List<String> =
+    input.split(COMPOUND_SPLIT_REGEX)
+      .map { it.trim() }
+      .filter { it.isNotEmpty() }
+
+  private fun matchFlashlight(normalized: String): LocalRouteResult.ToggleFlashlight? = when (normalized) {
+    "flashlight on", "torch on", "turn on flashlight", "turn on torch", "light on", "turn on light", "enable flashlight" ->
+      LocalRouteResult.ToggleFlashlight(true)
+    "flashlight off", "torch off", "turn off flashlight", "turn off torch", "light off", "turn off light", "disable flashlight" ->
+      LocalRouteResult.ToggleFlashlight(false)
+    else -> null
+  }
+
+  private fun matchVolume(normalized: String): LocalRouteResult.AdjustVolume? = when (normalized) {
+    "volume up", "louder", "increase volume", "turn up volume" ->
+      LocalRouteResult.AdjustVolume("up")
+    "volume down", "quieter", "decrease volume", "turn down volume", "lower volume" ->
+      LocalRouteResult.AdjustVolume("down")
+    "mute", "mute volume", "silence", "silent volume" ->
+      LocalRouteResult.AdjustVolume("mute")
+    "max volume", "full volume" ->
+      LocalRouteResult.AdjustVolume("max")
+    else -> null
   }
 
   private fun matchSimpleAlarm(normalized: String): LocalRouteResult.SetAlarm? {
@@ -275,10 +365,38 @@ class LocalIntentRouter {
     if (target.startsWith(query)) return 80
     if (target.split(" ").any { it.startsWith(query) }) return 60
     if (target.contains(query)) return 40
+    // Fuzzy typo matching (Levenshtein distance <= 2 for queries >= 4 chars)
+    if (query.length >= 4 && target.length >= 4) {
+      val wordDist = target.split(" ")
+        .minOfOrNull { levenshtein(query, it) } ?: Int.MAX_VALUE
+      val dist = minOf(levenshtein(query, target), wordDist)
+      if (dist == 1) return 52
+      if (dist == 2 && query.length >= 5) return 32
+    }
     return 0
   }
 
+  private fun levenshtein(a: String, b: String): Int {
+    if (a == b) return 0
+    if (a.isEmpty()) return b.length
+    if (b.isEmpty()) return a.length
+    var prev = IntArray(b.length + 1) { it }
+    var curr = IntArray(b.length + 1)
+    for (i in a.indices) {
+      curr[0] = i + 1
+      for (j in b.indices) {
+        val cost = if (a[i] == b[j]) 0 else 1
+        curr[j + 1] = minOf(curr[j] + 1, prev[j + 1] + 1, prev[j] + cost)
+      }
+      val tmp = prev
+      prev = curr
+      curr = tmp
+    }
+    return prev[b.length]
+  }
+
   companion object {
+    private val COMPOUND_SPLIT_REGEX = Regex("""\s+(?:and\s+then|then|and|&)\s+|,\s+""", RegexOption.IGNORE_CASE)
     private val ALARM_REGEX = Regex("""\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""")
     private val SIMPLE_CALC_REGEX = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([+\-*xX×/÷])\s*(-?\d+(?:\.\d+)?)\s*$""")
     private val PERCENT_REGEX = Regex("""^\s*(\d+(?:\.\d+)?)\s*%\s*of\s*(-?\d+(?:\.\d+)?)\s*$""", RegexOption.IGNORE_CASE)
