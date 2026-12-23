@@ -1,6 +1,6 @@
 {
-  "versionCode": 31,
-  "versionName": "4.2.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.2.0.apk",
-  "changelog": "Added flagship Live Media Now Playing Controller Card (Spotify, YouTube Music, Apple Music, etc.) with real MediaController Prev/Play-Pause/Next controls and animated equalizer bars on both Your Space and the 3D Lock Screen."
+  "versionCode": 32,
+  "versionName": "4.3.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.3.0.apk",
+  "changelog": "Added Adi Dynamic Island: a morphing top-center floating capsule that automatically shows Live Media playback, Charging pulse, Focus/Eco modes, or Weather, and expands smoothly on tap into inline media controls + instant Torch/Focus/Eco/Lock/Settings dock."
 }

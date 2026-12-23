@@ -98,6 +98,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -154,6 +155,8 @@ import com.aioperatingsys.adi.data.prefs.AdiIconShape
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
 import com.aioperatingsys.adi.data.weather.AdiWeatherRepository
 import com.aioperatingsys.adi.data.weather.WeatherSnapshot
+import com.aioperatingsys.adi.agent.notifications.AdiNotificationListenerService
+import com.aioperatingsys.adi.ui.island.AdiDynamicIsland
 import com.aioperatingsys.adi.ui.lock.AdiLockScreenActivity
 import com.aioperatingsys.adi.ui.settings.AdiSettingsActivity
 import com.aioperatingsys.adi.ui.settings.AdiSettingsSheet
@@ -1244,6 +1247,26 @@ fun MainScreen(
           }
               }
             }
+
+            // Floating Adi Dynamic Island (morphing live capsule for Media, Charging, Focus, Eco & Quick Controls)
+            val islandMedia by AdiNotificationListenerService.activeMedia.collectAsState()
+            AdiDynamicIsland(
+              media = islandMedia,
+              batteryPercent = uiState.batteryPercent,
+              isCharging = uiState.isCharging,
+              focusEnabled = cfg.focusModeEnabled,
+              ecoEnabled = cfg.ultraLowPowerMode,
+              weatherText = weather?.formatCompact(cfg.weatherCelsius),
+              accentColor = themePrimary,
+              onToggleFocus = { viewModel.updateCustomization { it.copy(focusModeEnabled = !it.focusModeEnabled) } },
+              onToggleEco = { viewModel.updateCustomization { it.copy(ultraLowPowerMode = !it.ultraLowPowerMode) } },
+              onOpenLock = { context.startActivity(Intent(context, AdiLockScreenActivity::class.java)) },
+              onOpenSettings = { context.startActivity(Intent(context, AdiSettingsActivity::class.java)) },
+              modifier = Modifier
+                .align(Alignment.TopCenter)
+                .safeDrawingPadding()
+                .padding(top = 6.dp),
+            )
 
             if (pageCount > 1) {
               AdiPageIndicator(

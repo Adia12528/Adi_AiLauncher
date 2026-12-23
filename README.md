@@ -4,16 +4,16 @@
 
 **A production-oriented Kotlin + Jetpack Compose Android launcher powered by a hybrid local/cloud Agentic AI engine with modular prompt engineering, budgeted context building, strict action validation, multimodal vision fallback, and a 54-case deterministic evaluation harness.**
 
-[![Download Signed Release APK](https://img.shields.io/badge/DOWNLOAD%20APK-Adi%20v4.2.0%20(3.01%20MB)-00D4AA?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.2.0.apk)
+[![Download Signed Release APK](https://img.shields.io/badge/DOWNLOAD%20APK-Adi%20v4.3.0%20(3.03%20MB)-00D4AA?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.3.0.apk)
 
 [![Platform](https://img.shields.io/badge/Android-12%2B%20(API%2031%2B)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Gemini](https://img.shields.io/badge/AI-Gemini%203.5%20Flash%20Lite%20%2F%20Flash-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev)
 [![Tests](https://img.shields.io/badge/Unit%20Tests-32%20Passed%20(54%20Eval%20Cases)-34D399?style=flat-square)](app/src/test/kotlin/com/aioperatingsys/adi/ai/eval/AdiEvaluationTest.kt)
-[![Version](https://img.shields.io/badge/Release-v4.2.0%20(3.01%20MB)-5EEAD4?style=flat-square)](version.json)
+[![Version](https://img.shields.io/badge/Release-v4.3.0%20(3.03%20MB)-5EEAD4?style=flat-square)](version.json)
 
-[⬇️ 1-Click Direct APK Download (3.01 MB)](https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.2.0.apk) • [Architecture](#architecture) • [AI Engineering](#ai-system-design) • [Evaluation](#evaluation-methodology--actual-results) • [Setup](#setup-instructions) • [Limitations](#known-limitations)
+[⬇️ 1-Click Direct APK Download (3.03 MB)](https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.3.0.apk) • [Architecture](#architecture) • [AI Engineering](#ai-system-design) • [Evaluation](#evaluation-methodology--actual-results) • [Setup](#setup-instructions) • [Limitations](#known-limitations)
 
 </div>
 
