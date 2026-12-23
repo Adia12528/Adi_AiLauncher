@@ -1,6 +1,6 @@
 {
-  "versionCode": 30,
-  "versionName": "4.1.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.1.0.apk",
-  "changelog": "Production Agentic AI upgrade: modular 6-mode PromptTemplates, budgeted & redacted ContextBuilder with <untrusted_screen_data> fencing, strict 20-tool ActionValidator with immutable SafetyGate, bounded retries & malformed JSON recovery, token/latency telemetry, and a 54-case deterministic evaluation harness."
+  "versionCode": 31,
+  "versionName": "4.2.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.2.0.apk",
+  "changelog": "Added flagship Live Media Now Playing Controller Card (Spotify, YouTube Music, Apple Music, etc.) with real MediaController Prev/Play-Pause/Next controls and animated equalizer bars on both Your Space and the 3D Lock Screen."
 }

@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -55,8 +56,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aioperatingsys.adi.agent.notifications.AdiNotificationListenerService
 import com.aioperatingsys.adi.data.apps.AppCategory
 import com.aioperatingsys.adi.data.apps.AppInfo
+import com.aioperatingsys.adi.ui.media.AdiMediaCard
 
 /**
  * Frosted glass 2x2 Smart App Folder card with bouncy spring press feel.
@@ -424,6 +427,16 @@ fun AdiWorkspacePage(
             )
           }
         }
+      }
+
+      // Live Media Now Playing Widget (appears automatically when music/media is active)
+      val activeMedia by AdiNotificationListenerService.activeMedia.collectAsState()
+      activeMedia?.let { media ->
+        AdiMediaCard(
+          media = media,
+          accentColor = accentColor,
+          surfaceFill = surfaceFill,
+        )
       }
 
       // Interactive Quick Mode Trio (Focus / Eco OLED / Voice Wake)

@@ -102,6 +102,7 @@ import com.aioperatingsys.adi.data.prefs.AdiLockClockStyle
 import com.aioperatingsys.adi.data.prefs.AdiLockWallpaperEffect
 import com.aioperatingsys.adi.data.prefs.LauncherPrefsStore
 import com.aioperatingsys.adi.data.weather.AdiWeatherRepository
+import com.aioperatingsys.adi.ui.media.AdiMediaCard
 import com.aioperatingsys.adi.ui.theme.AdiThemeAmbientParticles
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
@@ -160,6 +161,7 @@ private fun AdiLockScreenContent(
   val lifecycleOwner = LocalLifecycleOwner.current
   val haptics = LocalHapticFeedback.current
   val notifs by AdiNotificationListenerService.notifications.collectAsState()
+  val activeMedia by AdiNotificationListenerService.activeMedia.collectAsState()
   var weather by remember { mutableStateOf(AdiWeatherRepository.loadCached(context)) }
   var feedbackText by remember { mutableStateOf<String?>(null) }
   var feedbackNonce by remember { mutableStateOf(0) }
@@ -601,47 +603,57 @@ private fun AdiLockScreenContent(
         }
       }
 
-      // MIDDLE: Notification Peek Stack (tap to expand/collapse preview)
-      if (cfg.lockShowNotifications && notifs.isNotEmpty()) {
-        var expandedNotifKey by remember { mutableStateOf<String?>(null) }
+      // MIDDLE: Live Media Now Playing + Notification Peek Stack (tap to expand/collapse)
+      if (activeMedia != null || (cfg.lockShowNotifications && notifs.isNotEmpty())) {
         Column(
           modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          notifs.take(3).forEach { notif ->
-            val key = "${notif.packageName}|${notif.title}|${notif.text.hashCode()}"
-            val expanded = expandedNotifKey == key
-            Surface(
-              modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .clickable {
-                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                  expandedNotifKey = if (expanded) null else key
-                },
-              shape = RoundedCornerShape(18.dp),
-              color = if (expanded) Color(0xC20F172A) else Color(0x9E0B1120),
-              border = BorderStroke(
-                1.dp,
-                if (expanded) accent1.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f),
-              ),
+          activeMedia?.let { media ->
+            AdiMediaCard(media = media, accentColor = accent1)
+          }
+          if (cfg.lockShowNotifications && notifs.isNotEmpty()) {
+            var expandedNotifKey by remember { mutableStateOf<String?>(null) }
+            Column(
+              modifier = Modifier.fillMaxWidth(),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(
-                  text = "${notif.appName} • ${notif.title}",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                  color = accent1,
-                  maxLines = if (expanded) 2 else 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                if (notif.text.isNotEmpty()) {
-                  Text(
-                    text = notif.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.90f),
-                    maxLines = if (expanded) 8 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                  )
+              notifs.take(3).forEach { notif ->
+                val key = "${notif.packageName}|${notif.title}|${notif.text.hashCode()}"
+                val expanded = expandedNotifKey == key
+                Surface(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable {
+                      haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                      expandedNotifKey = if (expanded) null else key
+                    },
+                  shape = RoundedCornerShape(18.dp),
+                  color = if (expanded) Color(0xC20F172A) else Color(0x9E0B1120),
+                  border = BorderStroke(
+                    1.dp,
+                    if (expanded) accent1.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f),
+                  ),
+                ) {
+                  Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                      text = "${notif.appName} • ${notif.title}",
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                      color = accent1,
+                      maxLines = if (expanded) 2 else 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    if (notif.text.isNotEmpty()) {
+                      Text(
+                        text = notif.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.90f),
+                        maxLines = if (expanded) 8 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                  }
                 }
               }
             }
