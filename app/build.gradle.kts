@@ -20,8 +20,8 @@ android {
     applicationId = "com.aioperatingsys.adi"
     minSdk = 31
     targetSdk = 36
-    versionCode = 29
-    versionName = "4.0.0"
+    versionCode = 30
+    versionName = "4.1.0"
   }
 
   signingConfigs {

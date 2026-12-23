@@ -4,8 +4,12 @@ import android.graphics.Bitmap
 import android.util.Base64
 import com.aioperatingsys.adi.agent.orchestrator.AgentPlan
 import com.aioperatingsys.adi.agent.orchestrator.PlannedStep
+import com.aioperatingsys.adi.ai.context.AgentContext
+import com.aioperatingsys.adi.ai.context.ContextBuilder
+import com.aioperatingsys.adi.ai.prompt.PromptTemplates
 import com.aioperatingsys.adi.data.apps.AppInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +27,18 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class GeminiClient {
 
+  @Volatile
+  var lastLatencyMs: Long = 0L
+    private set
+
+  @Volatile
+  var lastTotalTokens: Int? = null
+    private set
+
+  @Volatile
+  var lastCacheHit: Boolean = false
+    private set
+
   suspend fun planCommand(
     apiKey: String,
     userPrompt: String,
@@ -30,71 +46,52 @@ class GeminiClient {
     currentScreenUiTree: String? = null,
     screenshotBitmap: Bitmap? = null,
     modelId: String = "gemini-3.5-flash-lite",
+    completedSteps: List<String> = emptyList(),
+    recentTurns: List<String> = emptyList(),
+    isFollowUp: Boolean = false,
   ): Result<AgentPlan> = withContext(Dispatchers.IO) {
-    val canCache = currentScreenUiTree.isNullOrBlank() && screenshotBitmap == null
+    val startMs = System.currentTimeMillis()
+    val canCache = currentScreenUiTree.isNullOrBlank() && screenshotBitmap == null && completedSteps.isEmpty()
     val cacheKey = if (canCache) "byok|$modelId|${userPrompt.trim().lowercase()}" else null
     if (cacheKey != null) {
-      getCachedPlan(cacheKey)?.let { return@withContext Result.success(it) }
+      getCachedPlan(cacheKey)?.let {
+        lastCacheHit = true
+        lastLatencyMs = System.currentTimeMillis() - startMs
+        return@withContext Result.success(it)
+      }
     }
+    lastCacheHit = false
     runCatching {
-      val appListPreview = selectRelevantApps(userPrompt, installedApps, maxCount = 24)
-        .joinToString(", ") { "${it.label} (${it.packageName})" }
+      val builtContext = ContextBuilder.build(
+        AgentContext(
+          userPrompt = userPrompt,
+          relevantApps = installedApps,
+          uiTree = currentScreenUiTree,
+          hasScreenshot = screenshotBitmap != null,
+          completedSteps = completedSteps,
+          executionState = if (isFollowUp) "OBSERVING_SCREEN" else "PLANNING",
+          recentTurns = recentTurns,
+        ),
+      )
 
-      val screenDimensions = screenshotBitmap?.let {
-        "Screen resolution: ${it.width}x${it.height}px."
-      }.orEmpty()
+      val task = PromptTemplates.selectTask(
+        prompt = userPrompt,
+        hasUiTree = !currentScreenUiTree.isNullOrBlank(),
+        hasScreenshot = screenshotBitmap != null,
+        isFollowUp = isFollowUp,
+      )
+      val screenResolution = screenshotBitmap?.let { "${it.width}x${it.height}px" }
       val nowFormatted = ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
-      val systemInstruction = """
-        You are Adi, an agentic Android launcher assistant.
-        Current device local date/time: $nowFormatted
-        Convert the user's request into a JSON plan of executable Android actions.
-        
-        Supported actions and their params:
-        - OPEN_APP: {"app": "<app label or packageName>"}
-        - SET_ALARM: {"hour": "0-23", "minute": "0-59", "message": "<optional label>"}
-        - SET_TIMER: {"seconds": "<integer>", "message": "<optional label>"}
-        - SET_DND: {"enabled": "true|false"}
-        - SET_BRIGHTNESS: {"percent": "5-100"}
-        - SEARCH_YOUTUBE: {"query": "<search query>"}
-        - WEB_SEARCH: {"query": "<web search query>"}
-        - NAVIGATE_MAPS: {"destination": "<place or address>"}
-        - DIAL_NUMBER: {"phone": "<phone number>"}
-        - CREATE_CALENDAR_EVENT: {"title": "<event title>", "description": "<optional>", "startTimeMillis": "<optional epoch ms>"}
-        - SEND_WHATSAPP: {"recipient": "<name or phone>", "message": "<text>"} (MUST set requiresConfirmation=true)
-        - OPEN_SETTINGS: {"setting": "wifi|bluetooth|display|sound|battery|general"}
-        - UI_CLICK: {"target": "<visible button/item text, description, or viewId>"}
-        - UI_INPUT: {"target": "<optional field hint/id>", "text": "<text to type>"}
-        - UI_TAP_COORDS: {"x": "<pixel x>", "y": "<pixel y>"} (use when UI tree lacks labels and screenshot is attached)
-        - UI_SCROLL: {"direction": "down|up"}
-        - UI_BACK: {}
-        - UI_WAIT: {"ms": "<milliseconds, e.g. 1000>"}
-        - OBSERVE_SCREEN: {} (use after OPEN_APP or UI_CLICK when you need to inspect the new screen before deciding the next UI steps)
-        - SPEAK_RESPONSE: {"text": "<short answer or screen summary to user>"}
-        
-        $screenDimensions
-        Installed apps on device: $appListPreview
-        
-        Return ONLY valid JSON matching this schema:
-        {
-          "thought": "<brief reasoning>",
-          "steps": [
-            {
-              "action": "<ACTION_NAME>",
-              "summary": "<human-readable step description>",
-              "requiresConfirmation": false,
-              "params": { "<key>": "<value>" }
-            }
-          ]
-        }
-      """.trimIndent()
-
-      val screenContext = currentScreenUiTree?.takeIf { it.isNotBlank() }
-        ?.let { "\n\nCurrent screen UI tree:\n$it" }
-        .orEmpty()
+      val systemInstruction = PromptTemplates.buildSystemInstruction(
+        task = task,
+        deviceTimeIso = nowFormatted,
+        relevantAppsSummary = builtContext.appsSummary,
+        screenResolution = screenResolution,
+      )
 
       val userParts = JSONArray().apply {
-        put(JSONObject().put("text", "$userPrompt$screenContext"))
+        put(JSONObject().put("text", builtContext.userMessage))
         if (screenshotBitmap != null) {
           val jpegBase64 = encodeBitmapAsBase64Jpeg(screenshotBitmap)
           put(
@@ -132,29 +129,14 @@ class GeminiClient {
       val endpoint = URL(
         "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent",
       )
-      val conn = (endpoint.openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"
-        connectTimeout = 15_000
-        readTimeout = 35_000
-        doOutput = true
-        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        setRequestProperty("x-goog-api-key", apiKey)
-      }
-
-      OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-        writer.write(payload.toString())
-      }
-
-      val code = conn.responseCode
-      val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-      val rawResponse = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-      conn.disconnect()
-
-      if (code !in 200..299) {
-        error("Gemini API error ($code): $rawResponse")
-      }
+      val rawResponse = postJsonWithRetry(
+        url = endpoint,
+        body = payload.toString(),
+        headers = mapOf("x-goog-api-key" to apiKey),
+      )
 
       val root = JSONObject(rawResponse)
+      lastTotalTokens = root.optJSONObject("usageMetadata")?.optInt("totalTokenCount")?.takeIf { it > 0 }
       val text = root
         .getJSONArray("candidates")
         .getJSONObject(0)
@@ -162,13 +144,9 @@ class GeminiClient {
         .getJSONArray("parts")
         .getJSONObject(0)
         .getString("text")
-        .trim()
-        .removePrefix("```json")
-        .removePrefix("```")
-        .removeSuffix("```")
-        .trim()
 
-      val plan = parsePlan(text)
+      val plan = parsePlan(extractJsonObject(text))
+      lastLatencyMs = System.currentTimeMillis() - startMs
       if (cacheKey != null) putCachedPlan(cacheKey, plan)
       plan
     }
@@ -221,51 +199,79 @@ class GeminiClient {
         }
       }
 
-      val conn = (URL(trimmedUrl).openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"
-        connectTimeout = 15_000
-        readTimeout = 35_000
-        doOutput = true
-        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        if (proxyAuthToken.isNotBlank()) {
-          setRequestProperty("Authorization", "Bearer ${proxyAuthToken.trim()}")
-        }
+      val headers = buildMap {
+        if (proxyAuthToken.isNotBlank()) put("Authorization", "Bearer ${proxyAuthToken.trim()}")
       }
-
-      OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-        writer.write(body.toString())
-      }
-
-      val code = conn.responseCode
-      val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-      val rawResponse = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-      conn.disconnect()
-
-      if (code !in 200..299) {
-        error("Managed Proxy error ($code): $rawResponse")
-      }
+      val rawResponse = postJsonWithRetry(
+        url = URL(trimmedUrl),
+        body = body.toString(),
+        headers = headers,
+      )
 
       val trimmed = rawResponse.trim()
       val root = JSONObject(trimmed)
+      lastTotalTokens = root.optJSONObject("usageMetadata")?.optInt("totalTokenCount")?.takeIf { it > 0 }
       val planJson = if (root.has("steps")) {
         trimmed
       } else {
-        root.getJSONArray("candidates")
-          .getJSONObject(0)
-          .getJSONObject("content")
-          .getJSONArray("parts")
-          .getJSONObject(0)
-          .getString("text")
-          .trim()
-          .removePrefix("```json")
-          .removePrefix("```")
-          .removeSuffix("```")
-          .trim()
+        extractJsonObject(
+          root.getJSONArray("candidates")
+            .getJSONObject(0)
+            .getJSONObject("content")
+            .getJSONArray("parts")
+            .getJSONObject(0)
+            .getString("text"),
+        )
       }
       val plan = parsePlan(planJson)
       if (cacheKey != null) putCachedPlan(cacheKey, plan)
       plan
     }
+  }
+
+  private suspend fun postJsonWithRetry(
+    url: URL,
+    body: String,
+    headers: Map<String, String>,
+    maxRetries: Int = 2,
+  ): String {
+    var attempt = 0
+    var lastError: Throwable? = null
+    while (attempt <= maxRetries) {
+      var conn: HttpURLConnection? = null
+      try {
+        conn = (url.openConnection() as HttpURLConnection).apply {
+          requestMethod = "POST"
+          connectTimeout = 15_000
+          readTimeout = 35_000
+          doOutput = true
+          setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+          headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code in 200..299) return raw
+        if (code in RETRYABLE_HTTP_CODES && attempt < maxRetries) {
+          delay(500L * (1 shl attempt))
+          attempt++
+          continue
+        }
+        error("LLM API error ($code): ${raw.take(300)}")
+      } catch (e: java.io.IOException) {
+        lastError = e
+        if (attempt < maxRetries) {
+          delay(500L * (1 shl attempt))
+          attempt++
+        } else {
+          throw e
+        }
+      } finally {
+        conn?.disconnect()
+      }
+    }
+    throw lastError ?: IllegalStateException("Network request failed")
   }
 
   private fun encodeBitmapAsBase64Jpeg(bitmap: Bitmap): String {
@@ -316,9 +322,26 @@ class GeminiClient {
 
   companion object {
     private val SENSITIVE_ACTIONS = setOf("SEND_WHATSAPP", "DIAL_NUMBER")
+    private val RETRYABLE_HTTP_CODES = setOf(429, 500, 502, 503, 504)
     private const val CACHE_TTL_MS = 10 * 60 * 1000L
     private const val MAX_CACHE_ENTRIES = 40
     private val planCache = ConcurrentHashMap<String, Pair<Long, AgentPlan>>()
+
+    /**
+     * Recovers a valid JSON object string even when wrapped in markdown fences
+     * or surrounded by brief stray text.
+     */
+    internal fun extractJsonObject(raw: String): String {
+      val cleaned = raw.trim()
+        .removePrefix("```json")
+        .removePrefix("```JSON")
+        .removePrefix("```")
+        .removeSuffix("```")
+        .trim()
+      val start = cleaned.indexOf('{')
+      val end = cleaned.lastIndexOf('}')
+      return if (start >= 0 && end > start) cleaned.substring(start, end + 1) else cleaned
+    }
 
     private fun getCachedPlan(key: String): AgentPlan? {
       val entry = planCache[key] ?: return null

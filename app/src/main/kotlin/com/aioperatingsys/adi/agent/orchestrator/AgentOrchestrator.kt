@@ -115,11 +115,17 @@ class AgentOrchestrator(
           )
           return
         }
-        pendingSteps = if (activeConfirmAll) {
-          plan.steps.map { it.copy(requiresConfirmation = true) }
-        } else {
-          plan.steps
+        val validation = ActionValidator.validatePlan(
+          steps = plan.steps,
+          confirmAllActions = activeConfirmAll,
+        )
+        if (validation.rejectedSteps.isNotEmpty() && validation.validSteps.isEmpty()) {
+          val reason = validation.rejectedSteps.joinToString("; ") { "${it.action}: ${it.reason}" }
+          AdiOverlayService.hide(context)
+          _state.value = OrchestratorState.Error("Plan rejected by validator: $reason")
+          return
         }
+        pendingSteps = validation.validSteps
         currentIndex = 0
         executeFromCurrent()
       },
