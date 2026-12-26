@@ -29,6 +29,7 @@ import com.aioperatingsys.adi.data.apps.AppInfo
 import com.aioperatingsys.adi.data.apps.AppRepository
 import com.aioperatingsys.adi.data.contacts.ContactInfo
 import com.aioperatingsys.adi.data.contacts.ContactRepository
+import com.aioperatingsys.adi.data.memory.AdiMemoryStore
 import com.aioperatingsys.adi.data.prefs.AdiAiMode
 import com.aioperatingsys.adi.data.prefs.LauncherCustomization
 import com.aioperatingsys.adi.data.prefs.LauncherPrefsStore
@@ -101,6 +102,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   private val orchestrator = AgentOrchestrator(application, GeminiClient(), intentExecutor)
   private val ttsManager = AdiTtsManager(application)
   private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+  private val memoryStore = AdiMemoryStore(prefs)
   private val prefsStore = LauncherPrefsStore(prefs)
   private val secureKeyStore = SecureKeyStore(prefs)
 
@@ -504,10 +506,13 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   fun submitPrompt(overridePrompt: String? = null) {
-    val current = (overridePrompt ?: _prompt.value).trim()
-    if (current.isEmpty()) return
+    val rawInput = (overridePrompt ?: _prompt.value).trim()
+    if (rawInput.isEmpty()) return
+    // Expand user-controlled on-device memory shortcuts before routing/cloud calls
+    val savedShortcut = memoryStore.get(rawInput)?.value
+    val current = savedShortcut ?: rawInput
     _statusMessage.value = null
-    recordRecentPrompt(current)
+    recordRecentPrompt(rawInput)
 
     when (val result = localRouter.route(current, _apps.value, _contacts.value)) {
       is LocalRouteResult.LaunchApp -> {

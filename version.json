@@ -1,6 +1,6 @@
 {
-  "versionCode": 34,
-  "versionName": "4.5.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.5.0.apk",
-  "changelog": "Added on-device user-controlled AdiMemoryStore (favorite contacts, aliases & routines), opt-in AdiLiveEvalRunner for real Gemini benchmarking across the 200+ case dataset, and honest action feedback phrasing ('not sent yet' / 'call not placed yet')."
+  "versionCode": 35,
+  "versionName": "4.6.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.6.0.apk",
+  "changelog": "Wired Personal Memory (on-device shortcuts, aliases & routines) into Adi Settings and MainScreenViewModel for instant offline expansion, plus added the opt-in anonymous crash reporting toggle inside AI Error Guard."
 }

@@ -88,6 +88,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aioperatingsys.adi.agent.accessibility.AdiAccessibilityService
 import com.aioperatingsys.adi.agent.notifications.AdiNotificationListenerService
+import com.aioperatingsys.adi.data.memory.AdiMemoryStore
 import com.aioperatingsys.adi.data.prefs.AdiAccentTheme
 import com.aioperatingsys.adi.data.prefs.AdiAiMode
 import com.aioperatingsys.adi.data.prefs.AdiAnimSpeed
@@ -168,6 +169,11 @@ private fun AdiSettingsAppScreen(
   var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
   var showRestoreDialog by remember { mutableStateOf(false) }
   var restoreJsonDraft by remember { mutableStateOf("") }
+  val memoryStore = remember(prefs) { AdiMemoryStore(prefs) }
+  var memoryEntries by remember { mutableStateOf(memoryStore.loadAll()) }
+  var memKeyDraft by remember { mutableStateOf("") }
+  var memValueDraft by remember { mutableStateOf("") }
+  var errorReportOptIn by remember { mutableStateOf(AdiErrorGuard.isOptedInToReports()) }
   val currentVersionName = remember { AdiUpdater.getCurrentVersionName(context) }
   val currentVersionCode = remember { AdiUpdater.getCurrentVersionCode(context) }
 
@@ -1372,6 +1378,96 @@ private fun AdiSettingsAppScreen(
           }
         }
 
+        // 1b. Personal On-Device Memory (Shortcuts, Aliases & Routines)
+        if (matches("AI & Voice", "memory", "alias", "shortcut", "routine", "favorite", "contact", "remember")) {
+          item {
+            SettingsCard(
+              title = "Personal Memory (On-Device)",
+              subtitle = "Custom shortcuts & aliases — never uploaded",
+              icon = Icons.Default.AutoAwesome,
+            ) {
+              Text(
+                text = "Save short triggers (e.g. \"work\" → \"focus mode and open chrome\"). Stored 100% locally on this phone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB7C4E0),
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                OutlinedTextField(
+                  value = memKeyDraft,
+                  onValueChange = { memKeyDraft = it.take(30) },
+                  label = { Text("Trigger") },
+                  singleLine = true,
+                  modifier = Modifier.weight(0.4f),
+                )
+                OutlinedTextField(
+                  value = memValueDraft,
+                  onValueChange = { memValueDraft = it.take(120) },
+                  label = { Text("Command / Value") },
+                  singleLine = true,
+                  modifier = Modifier.weight(0.6f),
+                )
+              }
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                  onClick = {
+                    if (memKeyDraft.isNotBlank() && memValueDraft.isNotBlank()) {
+                      memoryStore.put(memKeyDraft, memValueDraft, "shortcut")
+                      memoryEntries = memoryStore.loadAll()
+                      memKeyDraft = ""
+                      memValueDraft = ""
+                    }
+                  },
+                ) { Text("Save Shortcut") }
+                if (memoryEntries.isNotEmpty()) {
+                  OutlinedButton(
+                    onClick = {
+                      memoryStore.clearAll()
+                      memoryEntries = emptyList()
+                    },
+                  ) { Text("Clear All") }
+                }
+              }
+              if (memoryEntries.isEmpty()) {
+                Text(
+                  text = "No saved memory entries yet.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = Color(0xFF93A4C3),
+                )
+              } else {
+                memoryEntries.forEach { entry ->
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = entry.key,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFF5EEAD4),
+                      )
+                      Text(
+                        text = entry.value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFD6E0F5),
+                      )
+                    }
+                    TextButton(
+                      onClick = {
+                        memoryStore.delete(entry.key)
+                        memoryEntries = memoryStore.loadAll()
+                      },
+                    ) { Text("Delete", color = Color(0xFFFF8A80)) }
+                  }
+                }
+              }
+            }
+          }
+        }
+
         // 8. AI Error Guard & Developer Reports
         if (matches("System", "error", "crash", "bug", "fix", "report", "diagnostic", "developer", "log")) {
           item {
@@ -1381,9 +1477,18 @@ private fun AdiSettingsAppScreen(
               icon = Icons.Default.Security,
             ) {
               Text(
-                text = "Adi automatically catches crashes & failures, applies safe self-healing, asks AI for a plain-English diagnosis, and sends redacted error reports (never API keys) to the developer.",
+                text = "Adi catches crashes & failures locally and redacts secrets, emails, phones, OTPs, and quoted text. Reports are sent to the developer only if you opt in below.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFB7C4E0),
+              )
+              SettingsToggle(
+                title = "Send anonymous crash reports",
+                subtitle = "Opt-in only (off by default). Never switches your AI mode.",
+                checked = errorReportOptIn,
+                onCheckedChange = { enabled ->
+                  errorReportOptIn = enabled
+                  AdiErrorGuard.setOptInToReports(enabled)
+                },
               )
               if (errorRecords.isEmpty()) {
                 Text(
