@@ -1,6 +1,6 @@
 {
-  "versionCode": 35,
-  "versionName": "4.6.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.6.0.apk",
-  "changelog": "Wired Personal Memory (on-device shortcuts, aliases & routines) into Adi Settings and MainScreenViewModel for instant offline expansion, plus added the opt-in anonymous crash reporting toggle inside AI Error Guard."
+  "versionCode": 36,
+  "versionName": "4.6.1",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.6.1.apk",
+  "changelog": "Upgraded AdiMemoryStore to dependency-free escaped local storage with full JVM unit test coverage (38/38 tests passing), and added PRIVACY_POLICY.md."
 }
