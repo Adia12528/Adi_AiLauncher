@@ -120,8 +120,16 @@ class LocalIntentRouter {
         return LocalRouteResult.SetAccentTheme("OCEAN")
       "theme mono", "mono theme" ->
         return LocalRouteResult.SetAccentTheme("MONO")
-      "adi settings", "launcher settings", "open adi settings" ->
+      "adi settings", "launcher settings", "open adi settings", "settings kholo" ->
         return LocalRouteResult.OpenAdiSettings
+      "focus chalu karo", "focus on karo", "focus shuru karo" ->
+        return LocalRouteResult.ToggleFocusMode(true)
+      "focus band karo", "focus off karo" ->
+        return LocalRouteResult.ToggleFocusMode(false)
+      "battery bachao", "eco chalu karo", "power saver chalu karo" ->
+        return LocalRouteResult.ToggleBatterySaver(true)
+      "lock karo", "screen lock karo" ->
+        return LocalRouteResult.OpenAdiLockScreen
     }
 
     // Quick math & unit conversions (offline, <1ms)
@@ -201,7 +209,7 @@ class LocalIntentRouter {
     matchSimpleAlarm(normalized)?.let { return it }
 
     // Single-step YouTube search: e.g. "youtube lo-fi beats", "search youtube for ..."
-    if (normalized.startsWith("youtube ")) {
+    if (normalized.startsWith("youtube ") && !normalized.endsWith(" kholo") && !normalized.endsWith(" chalu karo")) {
       val q = trimmed.substring(8).trim()
       if (q.isNotEmpty()) return LocalRouteResult.SearchYouTube(q)
     }
@@ -233,17 +241,25 @@ class LocalIntentRouter {
       if (match != null) return LocalRouteResult.DialContact(match)
     }
 
-    // Direct "open <app>" or exact/strong/fuzzy single-app name match
+    // Direct "open <app>" or Hinglish "<app> kholo" / exact/strong/fuzzy single-app name match
     val appQuery = normalized
       .removePrefix("open ")
       .removePrefix("launch ")
       .removePrefix("start ")
+      .removeSuffix(" kholo")
+      .removeSuffix(" chalu karo")
       .trim()
 
     val exact = apps.firstOrNull { it.label.equals(appQuery, ignoreCase = true) }
     if (exact != null) return LocalRouteResult.LaunchApp(exact)
 
-    if (normalized.startsWith("open ") || normalized.startsWith("launch ") || normalized.startsWith("start ")) {
+    if (
+      normalized.startsWith("open ") ||
+      normalized.startsWith("launch ") ||
+      normalized.startsWith("start ") ||
+      normalized.endsWith(" kholo") ||
+      normalized.endsWith(" chalu karo")
+    ) {
       val best = matchSuggestions(appQuery, apps, limit = 1).firstOrNull()
       if (best != null) return LocalRouteResult.LaunchApp(best)
     }
@@ -262,9 +278,11 @@ class LocalIntentRouter {
       .filter { it.isNotEmpty() }
 
   private fun matchFlashlight(normalized: String): LocalRouteResult.ToggleFlashlight? = when (normalized) {
-    "flashlight on", "torch on", "turn on flashlight", "turn on torch", "light on", "turn on light", "enable flashlight" ->
+    "flashlight on", "torch on", "turn on flashlight", "turn on torch", "light on", "turn on light", "enable flashlight",
+    "torch chalu karo", "torch on karo", "flashlight chalu karo", "light chalu karo" ->
       LocalRouteResult.ToggleFlashlight(true)
-    "flashlight off", "torch off", "turn off flashlight", "turn off torch", "light off", "turn off light", "disable flashlight" ->
+    "flashlight off", "torch off", "turn off flashlight", "turn off torch", "light off", "turn off light", "disable flashlight",
+    "torch band karo", "torch off karo", "flashlight band karo", "light band karo" ->
       LocalRouteResult.ToggleFlashlight(false)
     else -> null
   }

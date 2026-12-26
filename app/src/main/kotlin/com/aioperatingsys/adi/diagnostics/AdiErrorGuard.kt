@@ -58,7 +58,21 @@ object AdiErrorGuard {
     Regex("""AIza[0-9A-Za-z\-_]{20,}"""),
     Regex("""AQ\.[0-9A-Za-z\-_]{20,}"""),
     Regex("""Bearer\s+[0-9A-Za-z\-_.]{12,}""", RegexOption.IGNORE_CASE),
+    Regex("""\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"""),
+    Regex("""\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b"""),
+    Regex("""\b(?:\+?\d[\d\s\-()]{7,}\d)\b"""),
+    Regex("""\b(otp|code|pin|password|passcode)\s*[:=\-]?\s*\d{4,8}\b""", RegexOption.IGNORE_CASE),
+    Regex(""""[^"]{12,}""""),
   )
+
+  private const val KEY_OPT_IN_REPORTS = "error_reports_opt_in"
+
+  fun isOptedInToReports(): Boolean =
+    launcherPrefs?.getBoolean(KEY_OPT_IN_REPORTS, false) ?: false
+
+  fun setOptInToReports(enabled: Boolean) {
+    launcherPrefs?.edit()?.putBoolean(KEY_OPT_IN_REPORTS, enabled)?.apply()
+  }
 
   fun install(context: Context) {
     val appCtx = context.applicationContext
@@ -89,7 +103,7 @@ object AdiErrorGuard {
     message: String,
     throwable: Throwable? = null,
     autoHeal: Boolean = true,
-    sendToDev: Boolean = true,
+    sendToDev: Boolean = false,
   ) {
     val stack = throwable?.stackTraceToString()?.take(1800).orEmpty()
     val fixNote = if (autoHeal) attemptSafeAutoFix(source, message) else null
@@ -102,7 +116,7 @@ object AdiErrorGuard {
     )
     addRecord(record)
 
-    if (sendToDev && shouldSendNow(source, record.message)) {
+    if (sendToDev && isOptedInToReports() && shouldSendNow(source, record.message)) {
       scope.launch {
         val result = sendReportToDeveloper(record)
         if (result.isSuccess) {
@@ -236,8 +250,9 @@ object AdiErrorGuard {
     val prefs = launcherPrefs ?: return null
     return when {
       lower.contains("api key") || lower.contains("401") || lower.contains("403") -> {
-        prefs.edit().putString("ai_mode", "MANAGED_PROXY").apply()
-        "Switched AI mode to Managed AI (Zero-Key) automatically."
+        // Never silently change where user data is routed (BYOK -> Managed AI).
+        // Only inform the user to review their key or opt in manually in Settings.
+        "Authentication error detected. Please verify your API key in Adi Settings (mode unchanged)."
       }
       lower.contains("404") && lower.contains("model") -> {
         prefs.edit().putString("gemini_model", "FLASH").apply()

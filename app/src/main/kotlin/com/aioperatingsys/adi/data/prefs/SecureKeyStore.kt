@@ -59,7 +59,7 @@ class SecureKeyStore(private val prefs: SharedPreferences) {
   }
 
   private fun encrypt(plaintext: String): String {
-    return runCatching {
+    return try {
       val cipher = Cipher.getInstance(TRANSFORMATION)
       cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
       val iv = cipher.iv
@@ -67,12 +67,14 @@ class SecureKeyStore(private val prefs: SharedPreferences) {
       val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
       val dataB64 = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
       "$ivB64:$dataB64"
-    }.getOrElse { plaintext }
+    } catch (e: Exception) {
+      throw IllegalStateException("SecureKeyStore failed to encrypt credential; refusing plaintext storage.", e)
+    }
   }
 
   private fun decrypt(payload: String): String? {
     val parts = payload.split(":", limit = 2)
-    if (parts.size != 2) return payload
+    if (parts.size != 2) return null
     return runCatching {
       val iv = Base64.decode(parts[0], Base64.NO_WRAP)
       val data = Base64.decode(parts[1], Base64.NO_WRAP)

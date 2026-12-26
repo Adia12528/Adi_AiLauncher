@@ -1,6 +1,6 @@
 {
-  "versionCode": 32,
-  "versionName": "4.3.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.3.0.apk",
-  "changelog": "Added Adi Dynamic Island: a morphing top-center floating capsule that automatically shows Live Media playback, Charging pulse, Focus/Eco modes, or Weather, and expands smoothly on tap into inline media controls + instant Torch/Focus/Eco/Lock/Settings dock."
+  "versionCode": 33,
+  "versionName": "4.4.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.4.0.apk",
+  "changelog": "Major Safety, Privacy & Reliability Upgrade: risk-checked UI_CLICK/UI_INPUT/UI_TAP_COORDS confirmation, banking/password automation block, on-device redaction in Managed mode, opt-in PII-redacted AdiErrorGuard (never silently switches AI mode), fail-closed SecureKeyStore, hardened Worker (/report-error auth, body limits, daily cap), Gemini responseSchema, Hinglish offline commands, and 204-case eval dataset."
 }

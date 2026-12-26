@@ -48,16 +48,52 @@ object ActionValidator {
 
   val SENSITIVE_ACTIONS: Set<String> = setOf("SEND_WHATSAPP", "DIAL_NUMBER")
 
+  private val RISKY_UI_KEYWORDS: List<String> = listOf(
+    "send", "pay", "transfer", "buy", "purchase", "checkout", "order",
+    "delete", "remove", "erase", "uninstall", "confirm", "submit", "post",
+    "approve", "authorize", "allow", "grant", "reset", "clear all",
+  )
+
+  val SENSITIVE_APP_PACKAGES: Set<String> = setOf(
+    "com.google.android.apps.nbu.paisa.user", // Google Pay
+    "com.phonepe.app",                        // PhonePe
+    "net.one97.paytm",                        // Paytm
+    "in.org.npci.upiapp",                     // BHIM
+    "com.amazon.mShop.android.shopping",      // Amazon Pay/Shopping
+    "com.paypal.android.p2pmobile",           // PayPal
+    "com.chase.sig.android",                  // Chase
+    "com.hdfc.mbanking",                      // HDFC
+    "com.icicibank.imobile",                  // ICICI
+    "com.sbi.lotusintouch",                   // SBI YONO
+  )
+
+  private val SENSITIVE_PACKAGE_KEYWORDS: List<String> = listOf(
+    "bank", "wallet", "upi", "pay", "finance", "credit", "broker", "crypto", "authenticator", "keychain", "password",
+  )
+
   private val ALLOWED_SETTINGS = setOf("wifi", "wi-fi", "bluetooth", "display", "sound", "battery", "general")
+
+  fun isSensitiveApp(packageName: String?): Boolean {
+    val pkg = packageName?.trim()?.lowercase().orEmpty()
+    if (pkg.isEmpty()) return false
+    return pkg in SENSITIVE_APP_PACKAGES || SENSITIVE_PACKAGE_KEYWORDS.any { pkg.contains(it) }
+  }
+
+  fun isRiskyUiTarget(target: String?, text: String? = null): Boolean {
+    val combined = "${target.orEmpty()} ${text.orEmpty()}".lowercase()
+    return RISKY_UI_KEYWORDS.any { kw -> combined.contains(kw) }
+  }
 
   fun validatePlan(
     steps: List<PlannedStep>,
     confirmAllActions: Boolean = false,
+    activePackage: String? = null,
+    isPasswordField: Boolean = false,
   ): PlanValidationReport {
     val valid = mutableListOf<PlannedStep>()
     val rejected = mutableListOf<StepValidationResult.Invalid>()
     for (step in steps) {
-      when (val res = validateStep(step, confirmAllActions)) {
+      when (val res = validateStep(step, confirmAllActions, activePackage, isPasswordField)) {
         is StepValidationResult.Valid -> valid += res.sanitizedStep
         is StepValidationResult.Invalid -> rejected += res
       }
@@ -68,10 +104,26 @@ object ActionValidator {
   fun validateStep(
     step: PlannedStep,
     confirmAllActions: Boolean = false,
+    activePackage: String? = null,
+    isPasswordField: Boolean = false,
   ): StepValidationResult {
     val action = step.action.trim().uppercase()
     if (action !in SUPPORTED_ACTIONS) {
       return StepValidationResult.Invalid("Unsupported action: $action", action)
+    }
+
+    val isUiAutomation = action in setOf("UI_CLICK", "UI_INPUT", "UI_TAP_COORDS", "UI_SCROLL")
+    if (isUiAutomation && isSensitiveApp(activePackage)) {
+      return StepValidationResult.Invalid(
+        "Automation is blocked on sensitive banking/payment app ($activePackage).",
+        action,
+      )
+    }
+    if (action == "UI_INPUT" && isPasswordField) {
+      return StepValidationResult.Invalid(
+        "Typing into password fields is blocked for security.",
+        action,
+      )
     }
 
     val p = step.params.toMutableMap()
@@ -155,10 +207,20 @@ object ActionValidator {
       return StepValidationResult.Invalid(error, action)
     }
 
-    // Immutable SafetyGate policy: sensitive actions ALWAYS require user confirmation
+    // Immutable SafetyGate policy:
+    // - SEND_WHATSAPP / DIAL_NUMBER always require confirmation
+    // - Unknown coordinate taps (UI_TAP_COORDS) always require confirmation
+    // - UI_CLICK / UI_INPUT targeting Send/Pay/Delete/etc. always require confirmation
+    val riskyUiAction = when (action) {
+      "UI_TAP_COORDS" -> true
+      "UI_CLICK" -> isRiskyUiTarget(p["target"], step.summary)
+      "UI_INPUT" -> isRiskyUiTarget(p["target"], p["text"])
+      else -> false
+    }
     val enforceConfirmation = confirmAllActions ||
       step.requiresConfirmation ||
-      action in SENSITIVE_ACTIONS
+      action in SENSITIVE_ACTIONS ||
+      riskyUiAction
 
     return StepValidationResult.Valid(
       step.copy(

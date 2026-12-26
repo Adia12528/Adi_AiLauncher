@@ -38,7 +38,9 @@ class AgentOrchestrator(
   private var originalPrompt: String = ""
   private var activeConfirmAll: Boolean = false
   private var replanRound: Int = 0
+  private var runStartedAtMs: Long = 0L
   private val executionLog = mutableListOf<String>()
+  private val recentTurns = mutableListOf<String>()
   @Volatile
   private var cancelled: Boolean = false
 
@@ -57,6 +59,7 @@ class AgentOrchestrator(
     useProxy: Boolean = false,
   ) {
     cancelled = false
+    runStartedAtMs = System.currentTimeMillis()
     activeApiKey = apiKey
     activeProxyUrl = proxyUrl
     activeProxyToken = proxyToken
@@ -68,20 +71,34 @@ class AgentOrchestrator(
     _state.value = OrchestratorState.Planning(prompt)
     AdiOverlayService.show(context, "Adi: Planning...")
     executionLog.clear()
+    recentTurns += "User: ${prompt.take(120)}"
+    if (recentTurns.size > 6) recentTurns.removeAt(0)
     cachedApps = installedApps
 
-    planAndExecute(prompt)
+    planAndExecute(prompt, isFollowUp = false)
   }
 
-  private suspend fun planAndExecute(promptForPlanner: String) {
+  private suspend fun planAndExecute(promptForPlanner: String, isFollowUp: Boolean = false) {
+    if (System.currentTimeMillis() - runStartedAtMs > MAX_RUN_DURATION_MS) {
+      AdiOverlayService.hide(context)
+      _state.value = OrchestratorState.Error("Task timed out after 90s.")
+      return
+    }
     val a11y = AdiAccessibilityService.instance
+    val activePkg = AdiAccessibilityService.activePackage.value
+    val isSensitiveActiveApp = ActionValidator.isSensitiveApp(activePkg)
     val uiNodes = a11y?.dumpInteractiveNodes().orEmpty()
-    val uiTree = a11y?.formatUiTreeForPrompt()
-    val needsVision = a11y != null && (
+    val uiTree = if (isSensitiveActiveApp) null else a11y?.formatUiTreeForPrompt()
+    val needsVision = a11y != null && !isSensitiveActiveApp && (
       uiNodes.size < 3 ||
         VISION_KEYWORDS.any { promptForPlanner.contains(it, ignoreCase = true) }
       )
-    val screenshot = if (needsVision) a11y.captureScreenBitmap() else null
+    val screenshot = if (needsVision) {
+      AdiOverlayService.show(context, "Adi: Sending screenshot...")
+      a11y.captureScreenBitmap()
+    } else {
+      null
+    }
 
     val planResult = if (useManagedProxy) {
       geminiClient.planCommandViaProxy(
@@ -92,6 +109,9 @@ class AgentOrchestrator(
         screenshotBitmap = screenshot,
         modelId = activeModelId,
         proxyAuthToken = activeProxyToken,
+        completedSteps = executionLog.toList(),
+        recentTurns = recentTurns.toList(),
+        isFollowUp = isFollowUp,
       )
     } else {
       geminiClient.planCommand(
@@ -101,6 +121,9 @@ class AgentOrchestrator(
         currentScreenUiTree = uiTree,
         screenshotBitmap = screenshot,
         modelId = activeModelId,
+        completedSteps = executionLog.toList(),
+        recentTurns = recentTurns.toList(),
+        isFollowUp = isFollowUp,
       )
     }
     planResult.fold(
@@ -116,13 +139,15 @@ class AgentOrchestrator(
           return
         }
         val validation = ActionValidator.validatePlan(
-          steps = plan.steps,
+          steps = plan.steps.take(MAX_TOTAL_STEPS),
           confirmAllActions = activeConfirmAll,
+          activePackage = activePkg,
         )
-        if (validation.rejectedSteps.isNotEmpty() && validation.validSteps.isEmpty()) {
+        // Strict: do NOT silently run partial plans if any step was invalid/blocked.
+        if (validation.rejectedSteps.isNotEmpty()) {
           val reason = validation.rejectedSteps.joinToString("; ") { "${it.action}: ${it.reason}" }
           AdiOverlayService.hide(context)
-          _state.value = OrchestratorState.Error("Plan rejected by validator: $reason")
+          _state.value = OrchestratorState.Error("Plan rejected by safety validator: $reason")
           return
         }
         pendingSteps = validation.validSteps
@@ -137,7 +162,7 @@ class AgentOrchestrator(
           message = msg,
           throwable = error,
           autoHeal = true,
-          sendToDev = true,
+          sendToDev = false,
         )
         _state.value = OrchestratorState.Error(msg)
       },
@@ -202,7 +227,12 @@ class AgentOrchestrator(
           Steps already completed: $completedSoFar
           Look at the current screen UI tree/screenshot and return ONLY the remaining steps needed to finish the goal.
         """.trimIndent()
-        planAndExecute(followUpPrompt)
+        planAndExecute(followUpPrompt, isFollowUp = true)
+        return
+      }
+      if (System.currentTimeMillis() - runStartedAtMs > MAX_RUN_DURATION_MS) {
+        AdiOverlayService.hide(context)
+        _state.value = OrchestratorState.Error("Task timed out after 90s.")
         return
       }
       val result = executeStep(step)
@@ -245,7 +275,7 @@ class AgentOrchestrator(
           source = "AgentOrchestrator.${step.action}",
           message = msg,
           autoHeal = true,
-          sendToDev = true,
+          sendToDev = false,
         )
         _state.value = OrchestratorState.Error(msg)
         false
@@ -344,6 +374,8 @@ class AgentOrchestrator(
 
   companion object {
     private const val MAX_REPLAN_ROUNDS = 4
+    private const val MAX_TOTAL_STEPS = 12
+    private const val MAX_RUN_DURATION_MS = 90_000L
     private val VISION_KEYWORDS = listOf("screen", "summarize", "what's on", "what is on", "this page")
   }
 }

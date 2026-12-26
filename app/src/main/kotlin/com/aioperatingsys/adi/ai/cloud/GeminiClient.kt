@@ -51,15 +51,6 @@ class GeminiClient {
     isFollowUp: Boolean = false,
   ): Result<AgentPlan> = withContext(Dispatchers.IO) {
     val startMs = System.currentTimeMillis()
-    val canCache = currentScreenUiTree.isNullOrBlank() && screenshotBitmap == null && completedSteps.isEmpty()
-    val cacheKey = if (canCache) "byok|$modelId|${userPrompt.trim().lowercase()}" else null
-    if (cacheKey != null) {
-      getCachedPlan(cacheKey)?.let {
-        lastCacheHit = true
-        lastLatencyMs = System.currentTimeMillis() - startMs
-        return@withContext Result.success(it)
-      }
-    }
     lastCacheHit = false
     runCatching {
       val builtContext = ContextBuilder.build(
@@ -122,7 +113,8 @@ class GeminiClient {
           "generationConfig",
           JSONObject()
             .put("temperature", 0.2)
-            .put("responseMimeType", "application/json"),
+            .put("responseMimeType", "application/json")
+            .put("responseSchema", buildPlanResponseSchema()),
         )
       }
 
@@ -147,7 +139,6 @@ class GeminiClient {
 
       val plan = parsePlan(extractJsonObject(text))
       lastLatencyMs = System.currentTimeMillis() - startMs
-      if (cacheKey != null) putCachedPlan(cacheKey, plan)
       plan
     }
   }
@@ -166,17 +157,30 @@ class GeminiClient {
     screenshotBitmap: Bitmap? = null,
     modelId: String = "gemini-3.5-flash-lite",
     proxyAuthToken: String = "",
+    completedSteps: List<String> = emptyList(),
+    recentTurns: List<String> = emptyList(),
+    isFollowUp: Boolean = false,
   ): Result<AgentPlan> = withContext(Dispatchers.IO) {
-    val canCache = currentScreenUiTree.isNullOrBlank() && screenshotBitmap == null
-    val cacheKey = if (canCache) "proxy|$modelId|${userPrompt.trim().lowercase()}" else null
-    if (cacheKey != null) {
-      getCachedPlan(cacheKey)?.let { return@withContext Result.success(it) }
-    }
+    val startMs = System.currentTimeMillis()
+    lastCacheHit = false
     runCatching {
       val trimmedUrl = proxyUrl.trim()
       require(trimmedUrl.startsWith("https://") || trimmedUrl.startsWith("http://")) {
         "Invalid Managed Proxy URL. Set an https:// endpoint in Adi Settings."
       }
+
+      // Always redact and fence on-device for Managed mode too (never send raw PII/secrets)
+      val builtContext = ContextBuilder.build(
+        AgentContext(
+          userPrompt = userPrompt,
+          relevantApps = installedApps,
+          uiTree = currentScreenUiTree,
+          hasScreenshot = screenshotBitmap != null,
+          completedSteps = completedSteps,
+          executionState = if (isFollowUp) "OBSERVING_SCREEN" else "PLANNING",
+          recentTurns = recentTurns,
+        ),
+      )
 
       val appsArray = JSONArray().apply {
         selectRelevantApps(userPrompt, installedApps, maxCount = 24).forEach { app ->
@@ -184,13 +188,25 @@ class GeminiClient {
         }
       }
 
+      val task = PromptTemplates.selectTask(
+        prompt = userPrompt,
+        hasUiTree = !currentScreenUiTree.isNullOrBlank(),
+        hasScreenshot = screenshotBitmap != null,
+        isFollowUp = isFollowUp,
+      )
+
       val body = JSONObject().apply {
-        put("prompt", userPrompt)
+        put("prompt", builtContext.userMessage)
+        put("promptVersion", "2.0")
+        put("taskMode", task.name)
         put("model", modelId)
         put("clientTime", ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
         put("installedApps", appsArray)
-        if (!currentScreenUiTree.isNullOrBlank()) {
-          put("uiTree", currentScreenUiTree)
+        if (completedSteps.isNotEmpty()) {
+          put("completedSteps", JSONArray(completedSteps.takeLast(8)))
+        }
+        if (isFollowUp) {
+          put("isFollowUp", true)
         }
         if (screenshotBitmap != null) {
           put("screenshotBase64", encodeBitmapAsBase64Jpeg(screenshotBitmap))
@@ -224,9 +240,38 @@ class GeminiClient {
         )
       }
       val plan = parsePlan(planJson)
-      if (cacheKey != null) putCachedPlan(cacheKey, plan)
+      lastLatencyMs = System.currentTimeMillis() - startMs
       plan
     }
+  }
+
+  private fun buildPlanResponseSchema(): JSONObject = JSONObject().apply {
+    put("type", "OBJECT")
+    put(
+      "properties",
+      JSONObject()
+        .put("thought", JSONObject().put("type", "STRING"))
+        .put(
+          "steps",
+          JSONObject()
+            .put("type", "ARRAY")
+            .put(
+              "items",
+              JSONObject()
+                .put("type", "OBJECT")
+                .put(
+                  "properties",
+                  JSONObject()
+                    .put("action", JSONObject().put("type", "STRING"))
+                    .put("summary", JSONObject().put("type", "STRING"))
+                    .put("requiresConfirmation", JSONObject().put("type", "BOOLEAN"))
+                    .put("params", JSONObject().put("type", "OBJECT")),
+                )
+                .put("required", JSONArray().put("action").put("summary").put("requiresConfirmation")),
+            ),
+        ),
+    )
+    put("required", JSONArray().put("thought").put("steps"))
   }
 
   private suspend fun postJsonWithRetry(
