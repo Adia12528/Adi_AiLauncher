@@ -160,7 +160,7 @@ class IntentExecutor(
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
     }
-    return startIntent(intent, "Prepared WhatsApp message for $recipientNameOrNumber")
+    return startIntent(intent, "Opened WhatsApp draft for $recipientNameOrNumber (not sent yet)")
   }
 
   fun openSystemSettings(setting: String): ActionExecutionResult {
@@ -190,7 +190,7 @@ class IntentExecutor(
     val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    return startIntent(intent, "Opened dialer for $clean")
+    return startIntent(intent, "Opened dialer for $clean (call not placed yet)")
   }
 
   fun launchIntent(intent: Intent): Boolean {

@@ -1,6 +1,6 @@
 {
-  "versionCode": 33,
-  "versionName": "4.4.0",
-  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.4.0.apk",
-  "changelog": "Major Safety, Privacy & Reliability Upgrade: risk-checked UI_CLICK/UI_INPUT/UI_TAP_COORDS confirmation, banking/password automation block, on-device redaction in Managed mode, opt-in PII-redacted AdiErrorGuard (never silently switches AI mode), fail-closed SecureKeyStore, hardened Worker (/report-error auth, body limits, daily cap), Gemini responseSchema, Hinglish offline commands, and 204-case eval dataset."
+  "versionCode": 34,
+  "versionName": "4.5.0",
+  "apkUrl": "https://raw.githubusercontent.com/Adia12528/Adi_AiLauncher/main/releases/Adi-v4.5.0.apk",
+  "changelog": "Added on-device user-controlled AdiMemoryStore (favorite contacts, aliases & routines), opt-in AdiLiveEvalRunner for real Gemini benchmarking across the 200+ case dataset, and honest action feedback phrasing ('not sent yet' / 'call not placed yet')."
 }
