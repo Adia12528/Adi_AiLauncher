@@ -1,8 +1,6 @@
 package com.aioperatingsys.adi.data.memory
 
 import android.content.SharedPreferences
-import org.json.JSONArray
-import org.json.JSONObject
 
 data class AdiMemoryEntry(
   val key: String,
@@ -19,20 +17,17 @@ class AdiMemoryStore(private val prefs: SharedPreferences) {
 
   fun loadAll(): List<AdiMemoryEntry> {
     val raw = prefs.getString(KEY_MEMORY, null) ?: return emptyList()
-    return runCatching {
-      val arr = JSONArray(raw)
-      buildList {
-        for (i in 0 until arr.length()) {
-          val obj = arr.getJSONObject(i)
-          val k = obj.optString("key", "").trim()
-          val v = obj.optString("value", "").trim()
-          val c = obj.optString("category", "shortcut").trim()
-          if (k.isNotEmpty() && v.isNotEmpty()) {
-            add(AdiMemoryEntry(key = k, value = v, category = c))
-          }
-        }
+    if (raw.isBlank()) return emptyList()
+    return raw.lineSequence()
+      .mapNotNull { line ->
+        val parts = line.split(FIELD_SEP, limit = 3)
+        if (parts.size < 3) return@mapNotNull null
+        val k = unescape(parts[0]).trim()
+        val c = unescape(parts[1]).trim().ifEmpty { "shortcut" }
+        val v = unescape(parts[2]).trim()
+        if (k.isNotEmpty() && v.isNotEmpty()) AdiMemoryEntry(k, v, c) else null
       }
-    }.getOrDefault(emptyList())
+      .toList()
   }
 
   fun put(key: String, value: String, category: String = "shortcut") {
@@ -62,19 +57,20 @@ class AdiMemoryStore(private val prefs: SharedPreferences) {
   }
 
   private fun saveAll(entries: List<AdiMemoryEntry>) {
-    val arr = JSONArray()
-    entries.forEach { entry ->
-      arr.put(
-        JSONObject()
-          .put("key", entry.key)
-          .put("value", entry.value)
-          .put("category", entry.category),
-      )
+    val encoded = entries.joinToString("\n") { e ->
+      listOf(escape(e.key), escape(e.category), escape(e.value)).joinToString(FIELD_SEP)
     }
-    prefs.edit().putString(KEY_MEMORY, arr.toString()).apply()
+    prefs.edit().putString(KEY_MEMORY, encoded).apply()
   }
 
+  private fun escape(s: String): String =
+    s.replace("\\", "\\\\").replace("\n", "\\n").replace(FIELD_SEP, "\\t")
+
+  private fun unescape(s: String): String =
+    s.replace("\\t", FIELD_SEP).replace("\\n", "\n").replace("\\\\", "\\")
+
   companion object {
-    private const val KEY_MEMORY = "adi_user_memory_json"
+    private const val KEY_MEMORY = "adi_user_memory_v1"
+    private const val FIELD_SEP = "\t"
   }
 }
